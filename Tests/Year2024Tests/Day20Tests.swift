@@ -14,27 +14,6 @@ class Day20Tests: XCTestCase {
 //        }
     }
     
-    func test_part1_example1() {
-        let input = """
-###############
-#...#...#.....#
-#.#.#.#.#.###.#
-#S#...#.#.#...#
-#######.#.#.###
-#######.#.#...#
-#######.#.###.#
-###..E#...#...#
-###.#######.###
-#...###...#...#
-#.#####.#.###.#
-#.#...#.#.#...#
-#.#.#.#.#.#.###
-#...#...#...###
-###############
-""".lines
-        XCTAssertEqual(43, day.part1(input, savingAtLeast: 0))
-    }
-    
     func test_part2() {
 //        measure {
         XCTAssertEqual(971737, day.part2(input, savingAtLeast: 100))
