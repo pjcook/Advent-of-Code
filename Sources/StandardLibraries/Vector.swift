@@ -4,7 +4,13 @@ public struct Vector: Hashable, Comparable {
     public let x: Int
     public let y: Int
     public let z: Int
-    
+
+    public init(_ x: Int, _ y: Int, _ z: Int) {
+        self.x = x
+        self.y = y
+        self.z = z
+    }
+
     public init(x: Int, y: Int, z: Int) {
         self.x = x
         self.y = y
@@ -69,11 +75,18 @@ public extension Vector {
 
 public extension Vector {
     func cardinalNeighbours(_ allowNegative: Bool = false, max: Vector? = nil) -> Set<Vector> {
-        Set(
-            Vector.cardinalNeighbours.map({ $0 + self })
-                .filter({ allowNegative || $0.x >= 0 && $0.y >= 0 && $0.z >= 0 })
-                .filter({ max == nil || $0.x < max!.x && $0.y < max!.y && $0.z < max!.z })
-        )
+        var result = Set<Vector>()
+        for direction in Vector.cardinalNeighbours {
+            let neighbour = direction + self
+            if !allowNegative && (neighbour.x < 0 || neighbour.y < 0 || neighbour.z < 0) {
+                continue
+            }
+            if let max, neighbour.x >= max.x || neighbour.y >= max.y || neighbour.z >= max.z {
+                continue
+            }
+            result.insert(neighbour)
+        }
+        return result
     }
     
     enum Direction {

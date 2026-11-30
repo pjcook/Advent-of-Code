@@ -1,7 +1,7 @@
 import Foundation
 
 public struct LinkedList<Value> {
-    public class Node<Value> {
+    public class Node {
         public var value: Value
         public var next: Node?
         
@@ -11,8 +11,8 @@ public struct LinkedList<Value> {
         }
     }
 
-    public var head: Node<Value>?
-    public var tail: Node<Value>?
+    public var head: Node?
+    public var tail: Node?
     
     public init() {}
     
@@ -21,7 +21,7 @@ public struct LinkedList<Value> {
     }
     
     @discardableResult
-    public mutating func push(_ value: Value) -> Node<Value> {
+    public mutating func push(_ value: Value) -> Node {
         copyNodes()
         head = Node(value: value, next: head)
         if tail == nil {
@@ -31,7 +31,7 @@ public struct LinkedList<Value> {
     }
     
     @discardableResult
-    public mutating func append(_ value: Value) -> Node<Value> {
+    public mutating func append(_ value: Value) -> Node {
         copyNodes()
         guard !isEmpty else {
             return push(value)
@@ -41,7 +41,7 @@ public struct LinkedList<Value> {
         return tail!
     }
     
-    public func node(at index: Int) -> Node<Value>? {
+    public func node(at index: Int) -> Node? {
         var currentNode = head
         var currentIndex = 0
         while currentNode != nil && currentIndex < index {
@@ -51,7 +51,7 @@ public struct LinkedList<Value> {
         return currentNode
     }
     
-    public func node(with value: Value) -> Node<Value>? where Value: Equatable {
+    public func node(with value: Value) -> Node? where Value: Equatable {
         guard let h = head, h.value != value else { return head }
         var currentNode = h.next
         while currentNode != nil && currentNode != head {
@@ -64,7 +64,7 @@ public struct LinkedList<Value> {
     }
     
     @discardableResult
-    public mutating func insert(_ value: Value, after node: Node<Value>) -> Node<Value> {
+    public mutating func insert(_ value: Value, after node: Node) -> Node {
         copyNodes()
         guard tail !== node else {
             append(value)
@@ -107,7 +107,7 @@ public struct LinkedList<Value> {
     }
     
     @discardableResult
-    public mutating func remove(after node: Node<Value>) -> Value? {
+    public mutating func remove(after node: Node) -> Value? {
         guard let node = copyNodes(returningCopyOf: node) else { return nil }
         defer {
             if node.next === tail {
@@ -138,7 +138,7 @@ public struct LinkedList<Value> {
         tail = newNode
     }
     
-    private mutating func copyNodes(returningCopyOf node: Node<Value>?) -> Node<Value>? {
+    private mutating func copyNodes(returningCopyOf node: Node?) -> Node? {
         guard !isKnownUniquelyReferenced(&head) else {
             return nil
         }
@@ -148,7 +148,7 @@ public struct LinkedList<Value> {
         
         head = Node(value: oldNode.value)
         var newNode = head
-        var nodeCopy: Node<Value>?
+        var nodeCopy: Node?
         
         while let nextOldNode = oldNode.next {
             if oldNode === node {
@@ -172,7 +172,7 @@ extension LinkedList.Node: CustomStringConvertible {
     }
 }
 extension LinkedList.Node: Equatable where Value: Equatable {
-    public static func == (lhs: LinkedList.Node<Value>, rhs: LinkedList.Node<Value>) -> Bool {
+    public static func == (lhs: LinkedList.Node, rhs: LinkedList.Node) -> Bool {
         lhs.value == rhs.value
     }
 }
@@ -189,7 +189,7 @@ extension LinkedList: CustomStringConvertible {
 extension LinkedList: Collection {
     public struct Index: Comparable {
         
-        public var node: Node<Value>?
+        public var node: Node?
         
         static public func ==(lhs: Index, rhs: Index) -> Bool {
             switch (lhs.node, rhs.node) {

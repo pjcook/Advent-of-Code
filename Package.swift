@@ -112,6 +112,7 @@ let package = Package(
             name: "Year2016",
             dependencies: [
                 .product(name: "Algorithms", package: "swift-algorithms"),
+                "InputReader",
                 "StandardLibraries",
             ]),
         .testTarget(
@@ -127,7 +128,7 @@ let package = Package(
 
         .target(
             name: "Year2017",
-            dependencies: ["StandardLibraries"]),
+            dependencies: ["InputReader", "StandardLibraries"]),
         .testTarget(
             name: "Year2017Tests",
             dependencies: [
@@ -169,7 +170,7 @@ let package = Package(
 
         .target(
             name: "Year2020",
-            dependencies: ["StandardLibraries"]),
+            dependencies: ["InputReader", "StandardLibraries"]),
         .testTarget(
             name: "Year2020Tests",
             dependencies: [
@@ -197,7 +198,7 @@ let package = Package(
 
         .target(
             name: "Year2022",
-            dependencies: ["StandardLibraries"]),
+            dependencies: ["InputReader", "StandardLibraries"]),
         .testTarget(
             name: "Year2022Tests",
             dependencies: [
@@ -225,7 +226,7 @@ let package = Package(
 
         .target(
             name: "Year2024",
-            dependencies: ["StandardLibraries"]),
+            dependencies: ["InputReader", "StandardLibraries"]),
         .testTarget(
             name: "Year2024Tests",
             dependencies: [
@@ -241,6 +242,7 @@ let package = Package(
             name: "Year2025",
             dependencies: [
                 .product(name: "Algorithms", package: "swift-algorithms"),
+                "InputReader",
                 "StandardLibraries"
             ]),
         .testTarget(
