@@ -10,33 +10,12 @@ import XCTest
 import InputReader
 import Year2019
 
-// TODO: optimisation
 class Day18Tests: XCTestCase {
     let input = Input("Day18.input", Bundle.module).lines
     let day = Day18()
 
-    func disabled_test_part1b() {
-        // doesn't work currently
-//        measure {
-        // shortest path h,e,o,p,n,s,r,w,f,c,q,d,l,m,g,x,i,v,k,a,j,t,y,u,b,z
-        //               h,e,o,p,s,n,m,l,r,q,c,w,f,d,g,x,i,v,k,a,j,t,y,u,b,z
-        XCTAssertEqual(4248, day.part1(input, filename: "2019-18-part1b.cache"))
-//        }
-    }
-    
-    func disabled_test_part1b2() {
-        // Works but is slow with a hack to make it finish
-        // 214.925 seconds
-//        measure {
-        XCTAssertEqual(4248, day.part1b(input))
-//        }
-    }
-    
-    func disabled_test_part1c() {
-        // too slow to wait to see how long it takes
-//        measure {
-        XCTAssertEqual(4248, day.part1c(input))
-//        }
+    func test_part1() {
+        XCTAssertEqual(4248, day.part1(input))
     }
     
     func test_part1b_example() {
@@ -45,8 +24,7 @@ class Day18Tests: XCTestCase {
 #b.A.@.a#
 #########
 """.lines
-        XCTAssertEqual(8, day.part1b(input))
-        XCTAssertEqual(8, day.part1(input, filename: "2019-18-part1b-example.cache"))
+        XCTAssertEqual(8, day.part1(input))
     }
     
     func test_part1b_example2() {
@@ -57,8 +35,7 @@ class Day18Tests: XCTestCase {
 #.....@.a.B.c.d.A.e.F.g#
 ########################
 """.lines
-        XCTAssertEqual(132, day.part1b(input))
-        XCTAssertEqual(132, day.part1(input, filename: "2019-18-part1b-example2.cache"))
+        XCTAssertEqual(132, day.part1(input))
     }
     
     func test_part1b_example3() {
@@ -74,8 +51,7 @@ class Day18Tests: XCTestCase {
 #################
 """.lines
         // a, f, b, j, g, n, h, d, l, o, e, p, c, i, k, m
-        XCTAssertEqual(136, day.part1b(input))
-//        XCTAssertEqual(136, day.part1(input, filename: "2019-18-part1b-example3.cache"))
+        XCTAssertEqual(136, day.part1(input))
     }
     
     func test_part1b_example4() {
@@ -87,11 +63,10 @@ class Day18Tests: XCTestCase {
 ###g#h#i################
 ########################
 """.lines
-        XCTAssertEqual(81, day.part1b(input))
-//        XCTAssertEqual(81, day.part1(input, filename: "2019-18-part1b-example4.cache"))
+        XCTAssertEqual(81, day.part1(input))
     }
     
-    func disabled_test_part2b() {
+    func test_part2b() {
 //        measure {
         XCTAssertEqual(1878, day.part2(input))
 //        }

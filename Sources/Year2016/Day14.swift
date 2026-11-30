@@ -6,6 +6,7 @@
 //  Created by PJ on 26/11/2022.
 //
 
+import CryptoKit
 import Foundation
 import StandardLibraries
 
@@ -13,155 +14,93 @@ public struct Day14 {
     public init() {}
     
     public func part1(_ input: String) -> Int {
-        var hashes = [String]()
-        var parsedHashes = [String: [String: Int]]()
-        var keys = [String]()
-        var lastIndex = 0
-        var pointer = 0
-        
-        while pointer < Int.max {
-            var hash = ""
-            if pointer >= hashes.count {
-                hash = generateHash(value: input + String(pointer))
-                hashes.append(hash)
-                parsedHashes[hash] = check(hash: hash)
-            } else {
-                hash = hashes[pointer]
-            }
-
-            let checked = parsedHashes[hash]!
-            if checked.count > 0 {
-                innerLoop: for i in 1...1000 {
-                    let nextIndex = pointer + i
-                    
-                    var hash2 = ""
-                    if nextIndex >= hashes.count {
-                        hash2 = generateHash(value: input + String(nextIndex))
-                        hashes.append(hash2)
-                        parsedHashes[hash2] = check(hash: hash2)
-                    } else {
-                        hash2 = hashes[nextIndex]
-                    }
-                    let checked2 = parsedHashes[hash2]!
-                    for key in checked.keys {
-                        if let value = checked2[key] {
-                            if value == 5 {
-                                keys.append(hash)
-                                if keys.count == 64 {
-                                    lastIndex = pointer
-                                    return pointer
-                                }
-                                break innerLoop
-                            }
-                        }
-                    }
-                }
-            }
-            
-            pointer += 1
-        }
-        
-        return lastIndex
+        indexOfKey(64, input: input, stretchRounds: 0)
     }
     
     public func part2(_ input: String) -> Int {
-        var hashes = [String]()
-        var parsedHashes = [String: [String: Int]]()
-        var keys = [String]()
-        var lastIndex = 0
-        var pointer = 0
-        
-        while pointer < Int.max {
-            var hash = ""
-            if pointer >= hashes.count {
-                hash = stretch(generateHash(value: input + String(pointer)))
-                hashes.append(hash)
-                parsedHashes[hash] = check(hash: hash)
-            } else {
-                hash = hashes[pointer]
-            }
-
-            let checked = parsedHashes[hash]!
-            if checked.count > 0 {
-                innerLoop: for i in 1...1000 {
-                    let nextIndex = pointer + i
-                    
-                    var hash2 = ""
-                    if nextIndex >= hashes.count {
-                        hash2 = stretch(generateHash(value: input + String(nextIndex)))
-                        hashes.append(hash2)
-                        parsedHashes[hash2] = check(hash: hash2)
-                    } else {
-                        hash2 = hashes[nextIndex]
-                    }
-                    let checked2 = parsedHashes[hash2]!
-                    for key in checked.keys {
-                        if let value = checked2[key] {
-                            if value == 5 {
-                                keys.append(hash)
-                                if keys.count == 64 {
-                                    lastIndex = pointer
-                                    return pointer
-                                }
-                                break innerLoop
-                            }
-                        }
-                    }
-                }
-            }
-            
-            pointer += 1
-            if pointer % 1000 == 0 {
-                print(pointer, Date(), keys.count, hashes.count, parsedHashes.count)
-            }
-        }
-        
-        return lastIndex
+        indexOfKey(64, input: input, stretchRounds: 2016)
     }
 }
 
 extension Day14 {
-    func stretch(_ value: String) -> String {
-        var value = value
-        for _ in 0..<2016 {
-            value = generateHash(value: value)
-        }
-        return value
+    /// What matters about a hash: its first triple and every digit that appears five in a row.
+    /// Digits are stored as their hexadecimal value.
+    struct HashInfo {
+        var triple: UInt8?
+        var quintuples: UInt16 = 0
     }
     
-    func generateHash(value: String) -> String {
-        generateMD5Hash(for: value)
-    }
+    private static let batchSize = 2048
+    private static let lookahead = 1000
     
-    func check(hash: String) -> [String: Int] {
-        var i = 2
-        var results = [String: Int]()
+    /// The index producing the `number`th key, hashing in parallel batches as hashes are only
+    /// ever needed in index order.
+    func indexOfKey(_ number: Int, input: String, stretchRounds: Int) -> Int {
+        var infos = [HashInfo]()
+        var keysFound = 0
+        var index = 0
         
-        while i < hash.count {
-            let a = hash[i-2]
-            let b = hash[i-1]
-            if a == b {
-                let c = hash[i]
-                if a == c {
-                    if results.isEmpty {
-                        results[String(a)] = max(3, results[String(a), default: 0])
-                    }
-                    
-                    if i >= 5 {
-                        let d = hash[i-3]
-                        if a == d {
-                            let e = hash[i-4]
-                            if a == e {
-                                results[String(a)] = max(5, results[String(a), default: 0])
-                            }
-                        }
-                    }
+        while true {
+            if infos.count < index + Day14.lookahead + 1 {
+                infos.append(contentsOf: hashInfos(input: input, from: infos.count, count: Day14.batchSize, stretchRounds: stretchRounds))
+            }
+            
+            if let triple = infos[index].triple {
+                let range = (index + 1)...(index + Day14.lookahead)
+                if range.contains(where: { infos[$0].quintuples & (1 << UInt16(triple)) != 0 }) {
+                    keysFound += 1
+                    if keysFound == number { return index }
                 }
             }
-
-            i += 1
+            index += 1
+        }
+    }
+    
+    private func hashInfos(input: String, from start: Int, count: Int, stretchRounds: Int) -> [HashInfo] {
+        [HashInfo](unsafeUninitializedCapacity: count) { buffer, initializedCount in
+            nonisolated(unsafe) let output = buffer
+            DispatchQueue.concurrentPerform(iterations: count) { offset in
+                output.initializeElement(at: offset, to: hashInfo(for: input + String(start + offset), stretchRounds: stretchRounds))
+            }
+            initializedCount = count
+        }
+    }
+    
+    private func hashInfo(for value: String, stretchRounds: Int) -> HashInfo {
+        let hexDigits = Array("0123456789abcdef".utf8)
+        var hex = [UInt8](repeating: 0, count: 32)
+        var digest = Insecure.MD5.hash(data: Data(value.utf8))
+        
+        for round in 0...stretchRounds {
+            if round > 0 {
+                digest = Insecure.MD5.hash(data: hex)
+            }
+            var position = 0
+            for byte in digest {
+                hex[position] = hexDigits[Int(byte >> 4)]
+                hex[position + 1] = hexDigits[Int(byte & 0x0F)]
+                position += 2
+            }
         }
         
-        return results
+        return check(hex: hex)
+    }
+    
+    func check(hex: [UInt8]) -> HashInfo {
+        var info = HashInfo()
+        var run = 1
+        
+        for i in 1..<hex.count {
+            run = hex[i] == hex[i - 1] ? run + 1 : 1
+            let digit = hex[i] <= UInt8(ascii: "9") ? hex[i] - UInt8(ascii: "0") : hex[i] - UInt8(ascii: "a") + 10
+            if run >= 3, info.triple == nil {
+                info.triple = digit
+            }
+            if run >= 5 {
+                info.quintuples |= 1 << UInt16(digit)
+            }
+        }
+        
+        return info
     }
 }

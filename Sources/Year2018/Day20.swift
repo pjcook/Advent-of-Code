@@ -7,49 +7,44 @@ public struct Day20 {
     public init() {}
     
     public func part1(_ input: String) -> Int {
-        let map = buildMap(input)
-        print("Building map")
-//        draw(map)
-        // find the minimum number of doors to the tile that takes the most number of doors
-        print("Find routes")
-        let routes = findRoutes(map, point: .zero, currentRoute: Route())
-        var route = Route()
-        var point = Point.zero
-        print("Routes", routes.count)
-        for r in routes {
-            let end = findEnd(r)
-            if r.count > route.count && end != point {
-                route = r
-                point = end
-            } else if r.count < route.count && end == point {
-                route = r
-                point = end
-            }
-        }
-        
-        return route.count
+        distances(input).values.max() ?? 0
     }
     
     public func part2(_ input: String) -> Int {
-        let map = buildMap(input)
-        let routes = findRoutes(map, point: .zero, currentRoute: Route())
-        var points = Set<Point>()
-        for route in routes {
-            if route.count >= 1000 {
-                var point: Point? = findThousandth(route)
-                if let point = point {
-                    points.insert(point)
+        distances(input).values.count(where: { $0 >= 1000 })
+    }
+    
+    /// Walks the regex once, recording the fewest doors needed to reach each room.
+    public func distances(_ input: String) -> [Point: Int] {
+        var distances = [Point.zero: 0]
+        var position = Point.zero
+        var stack = [Point]()
+        
+        for c in input {
+            switch c {
+            case "N", "E", "S", "W":
+                let step: Point
+                switch c {
+                case "N": step = Point(0, -1)
+                case "E": step = Point(1, 0)
+                case "S": step = Point(0, 1)
+                default: step = Point(-1, 0)
                 }
-                while point != nil {
-                    point = route.first(where: { $0.value == point })?.key
-                    if let point = point {
-                        points.insert(point)
-                    }
-                }
+                let next = position + step
+                let distance = distances[position, default: 0] + 1
+                distances[next] = min(distances[next, default: Int.max], distance)
+                position = next
+            case "(":
+                stack.append(position)
+            case "|":
+                if let start = stack.last { position = start }
+            case ")":
+                if let start = stack.popLast() { position = start }
+            default:
+                continue
             }
         }
-        
-        return points.count
+        return distances
     }
     
     public func findThousandth(_ route: Route) -> Point {

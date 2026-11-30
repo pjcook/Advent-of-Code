@@ -42,27 +42,20 @@ public struct Day14 {
         let robots = parse(input)
         var i = 0
         
-        outerloop: while true {
+        while true {
             i += 1
 
             for robot in robots {
                 robot.move(on: boardSize)
             }
             
-            let robotPositions = robots.map(\.point)
-            for y in (0..<boardSize.y) {
-                var beginning: Point?
-                for x in (0..<boardSize.x) {
-                    if robotPositions.contains(Point(x, y)) {
-                        if beginning == nil {
-                            beginning = Point(x, y)
-                        } else if x - beginning!.x >= 30 {
-                            break outerloop
-                        }
-                    } else {
-                        beginning = nil
-                    }
-                }
+            // Looking for a row containing a run of at least 31 robots side by side.
+            let robotPositions = Set(robots.map(\.point))
+            if robotPositions.contains(where: { start in
+                !robotPositions.contains(Point(start.x - 1, start.y))
+                    && (1...30).allSatisfy { robotPositions.contains(Point(start.x + $0, start.y)) }
+            }) {
+                break
             }
         }
 

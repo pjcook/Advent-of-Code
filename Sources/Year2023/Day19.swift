@@ -19,123 +19,52 @@ public struct Day19 {
     
     public func part2(_ input: [String]) -> Int {
         let (workflow, _) = parse(input)
-        var rules = extractRules(workflow, soFar: [], id: "in")
-        var result = 0
-        
-        // Remove the noise
-        for i in (0..<rules.count) {
-            rules[i] = rules[i].filter {
-                $0.instrumentType != .any
-            }
-        }
-        
-        // consolidate the rules
-        var index = 1
-        while index < rules.count {
-            cleanUpRules(&rules, index: &index)
-        }
-        
-        rules.forEach { print($0) }
-
-        // Calculate the final answer
-        for rule in rules {
-            var values = [Int]()
-            
-            for instrument in InstrumentType.allCases {
-                guard instrument != .any else { continue }
-                let options = rule.filter {
-                    $0.instrumentType == instrument
+        let full = Dictionary(uniqueKeysWithValues: "xmas".map { ($0, 1...4000) })
+        return countAccepted(ranges: full, result: .map("in"), workflow: workflow)
+    }
+    
+    /// The number of rating combinations within `ranges` that end up accepted, found by splitting
+    /// the ranges at each rule rather than testing combinations individually.
+    func countAccepted(ranges: [Character: ClosedRange<Int>], result: Result, workflow: [String: Workflow]) -> Int {
+        switch result {
+            case .reject:
+                return 0
+                
+            case .accept:
+                return ranges.values.reduce(1) { $0 * $1.count }
+                
+            case let .map(id):
+                var remaining = ranges
+                var total = 0
+                
+                for rule in workflow[id]!.rules {
+                    guard let key = rule.instrumentType.rawValue.first, rule.instrumentType != .any else {
+                        total += countAccepted(ranges: remaining, result: rule.result, workflow: workflow)
+                        break
+                    }
+                    
+                    let range = remaining[key]!
+                    let matching: ClosedRange<Int>?
+                    let other: ClosedRange<Int>?
+                    if rule.calculation == .lessThan {
+                        matching = range.lowerBound < rule.value ? range.lowerBound...min(range.upperBound, rule.value - 1) : nil
+                        other = range.upperBound >= rule.value ? max(range.lowerBound, rule.value)...range.upperBound : nil
+                    } else {
+                        matching = range.upperBound > rule.value ? max(range.lowerBound, rule.value + 1)...range.upperBound : nil
+                        other = range.lowerBound <= rule.value ? range.lowerBound...min(range.upperBound, rule.value) : nil
+                    }
+                    
+                    if let matching {
+                        var split = remaining
+                        split[key] = matching
+                        total += countAccepted(ranges: split, result: rule.result, workflow: workflow)
+                    }
+                    guard let other else { break }
+                    remaining[key] = other
                 }
                 
-                if options.count == 0 {
-                    values.append(4000)
-                } else if options.count == 1 {
-                    if options[0].calculation == .lessThan {
-                        values.append(options[0].value - 1)
-                    } else {
-                        values.append(4000 - options[0].value)
-                    }
-                } else {
-                    // s<1393:A, m>1711:A, m<2864:A, s>617:A, a>2135:A, m>2362:A, s<1105:A, x<2523:A, m>2689:A, x>1092:A, x<2044:R, m<2797:R, s>782:A
-                    // if all calculations e..g < or > are the same then
-                    //    if calculation == < then use smallest value - 1
-                    //    else use 4000 - largest value
-                    // else smallest lessThan - largest greaterThan
-                    let calculation = options[0].calculation
-                    if options.reduce(true, { $0 && $1.calculation == calculation }) {
-                        let value = options.map({ $0.value }).sorted().first!
-                        if calculation == .lessThan {
-                            values.append(value - 1)
-                        } else {
-                            values.append(4000 - value)
-                        }
-                    } else {
-                        let lessThanOptions = options.filter { $0.calculation == .lessThan }.map({ $0.value }).sorted()
-                        let moreThanOptions = options.filter { $0.calculation == .greaterThan }.map({ $0.value }).sorted()
-                        values.append(lessThanOptions.first! - 1 - moreThanOptions.last!)
-                    }
-                }
-            }
-            
-            result += values.reduce(1, *)
+                return total
         }
-        return result
-    }
-    
-    func cleanUpRules(_ rules: inout [[Rule]], index: inout Int) {
-        guard index > 0 else {
-            index += 1
-            return
-        }
-        
-        let rule = rules[index]
-        var previous = rules[index-1]
-        let e1 = previous.last!
-        let e2 = rule.last!
-        if e1.instrumentType == e2.instrumentType && e1.calculation != e2.calculation && abs(e1.value - e2.value) == 1 {
-            _ = previous.removeLast()
-            rules[index-1] = previous
-            rules.remove(at: index)
-            index -= 1
-            cleanUpRules(&rules, index: &index)
-        } else {
-            index += 1
-        }
-    }
-    
-    func extractRules(_ workflow: [String: Workflow], soFar: [Rule], id: String) -> [[Rule]] {
-        var rules = [[Rule]]()
-        let work = workflow[id]!
-        var soFar = soFar
-        
-        for rule in work.rules {
-            switch rule.result {
-                case .accept:
-                    switch rule.instrumentType {
-                        case .any:
-                            soFar.append(rule)
-                            rules.append(soFar)
-                        default:
-                            var next = soFar
-                            next.append(rule)
-                            rules.append(next)
-                            
-                            soFar.append(rule.inverted())
-                    }
-                    
-                case .reject:
-                    soFar.append(rule.inverted())
-                    
-                case let .map(nextID):
-                    var next = soFar
-                    next.append(rule)
-                    rules.append(contentsOf: extractRules(workflow, soFar: next, id: nextID))
-                    
-                    soFar.append(rule.inverted())
-            }
-        }
-        
-        return rules
     }
     
     func process(part: Part, workflow: [String: Workflow], id: String) -> Result {
@@ -274,19 +203,6 @@ public struct Day19 {
         
         var description: String {
             "\(instrumentType.rawValue)\(calculation.rawValue)\(value):\(result)"
-        }
-        
-        func inverted() -> Rule {
-            let newCalculation = calculation.inverse
-            let newValue = newCalculation == .greaterThan ? value - 1 : value + 1
-            switch result {
-                case .accept:
-                    return Rule(instrumentType: instrumentType, calculation: newCalculation, value: newValue, result: .reject)
-                case .reject:
-                    return Rule(instrumentType: instrumentType, calculation: newCalculation, value: newValue, result: .accept)
-                default:
-                    return Rule(instrumentType: instrumentType, calculation: newCalculation, value: newValue, result: .accept)
-            }
         }
     }
     

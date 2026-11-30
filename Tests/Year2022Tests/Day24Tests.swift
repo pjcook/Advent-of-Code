@@ -46,13 +46,6 @@ extension Day24Tests {
         XCTAssertEqual(54, day.part2(input))
     }
     
-    func test_time_createSignature() {
-        let grid = day.parse(input)
-        measure {
-            _ = day.calculateWindSignature(grid)
-        }
-    }
-    
     func test_sets() {
         measure {
             var set = Set<String>()

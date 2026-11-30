@@ -4,53 +4,28 @@ import StandardLibraries
 public struct Day20 {
     public init() {}
     
+    /// The lowest house number receiving at least `input` presents when each elf delivers
+    /// `10 * elf` presents to every multiple of their number.
     public func part1(_ input: Int, start: Int = 1) -> Int {
-        var i = 0
-        let a = 856800
-        var lowest = Int.max
-        for count in (0...a).reversed() {
-            i += 1
-            var newResult = 0
-            let range: [Int] = Array(1...max(1,count/2)) + [count]
-            for i in range {
-                if count % i == 0 {
-                    newResult += i * 10
-                }
-            }
-            if newResult >= input {
-                print(count, newResult, newResult >= input)
-                lowest = min(lowest, count)
-            }
-            if lowest - count > 50000 {
-                break
-            }
-        }
-        return lowest
+        lowestHouse(input: input, presentsPerElf: 10, housesPerElf: nil)
     }
     
+    /// As part 1, but each elf delivers `11 * elf` presents to only their first 50 houses.
     public func part2(_ input: Int) -> Int {
-        var i = 0
-        let a = 850000
-        var lowest = Int.max
-        for count in a...Int.max {
-            i += 1
-            var newResult = 0
-            let rangeMax = count/2
-            let rangeMin = max(1, min(count / 50, rangeMax))
-            let range: [Int] = Array(rangeMin...rangeMax) + [count]
-            for i in range {
-                if (count - (i * 50)) <= i, count % i == 0 {
-                    newResult += i * 11
-                }
-            }
-            if newResult >= input {
-                print(count, newResult, newResult >= input)
-                lowest = min(lowest, count)
-            }
-            if lowest != Int.max {
-                break
+        lowestHouse(input: input, presentsPerElf: 11, housesPerElf: 50)
+    }
+    
+    /// Sieves the presents delivered to each house. House `input / presentsPerElf + 1` is
+    /// always delivered enough by its own elf, so the answer is never beyond that.
+    private func lowestHouse(input: Int, presentsPerElf: Int, housesPerElf: Int?) -> Int {
+        let limit = input / presentsPerElf + 1
+        var presents = [Int](repeating: 0, count: limit + 1)
+        for elf in 1...limit {
+            let last = housesPerElf.map { min(limit, elf * $0) } ?? limit
+            for house in stride(from: elf, through: last, by: elf) {
+                presents[house] += elf * presentsPerElf
             }
         }
-        return lowest
+        return presents.firstIndex { $0 >= input } ?? Int.max
     }
 }

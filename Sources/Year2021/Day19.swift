@@ -43,55 +43,54 @@ public struct Day19 {
     }
     
     /*
-     • Convert the input into lists of beacons with relative scanner positions
-     • Just pick the first scanner to be the primary and map every other scanner and beacon back to that
-     • Loop through each scanner trying to see if you have enough info to match it up with the information you already know.
-     • To match a scanner, loop over each beacon in the known list of beacons, calculate the vectors from that beacon to ALL other know beacons in any direction, then for each beacon in the next scanner, look at each beacon in turn for each potential orientation, and calculate the vectors from that beacon to every other beacon. Using Sets find the intersection of those two sets of vectors. If there are more than 6 matching vectors then you have found the correct orientation for the scanner. You can calculate the relative position of the scanner in relation to the original scanner by taking the first beacon position away from the beacon position on the scanner that you are checking against. You can then calculate the relative position for ALL beacons on that scanner by taking the scanner position away from each beacon position and adding those to the set of known beacons before moving on to the next scanner. Any additional known beacons help you solve subsequent scanners.
+     • Convert the input into lists of beacons relative to their scanner
+     • Take the first scanner as the reference frame, and work outwards: once a scanner has been placed its beacons are known in the reference frame, so any scanner not yet placed can be compared against it.
+     • To compare, take each of the 24 orientations of the unplaced scanner's beacons and, for every pair of (placed beacon, unplaced beacon), work out the shift that would make them the same point. If 12 or more pairs agree on the same shift then the orientation and shift are correct, and the shift is the position of the scanner.
      */
     public func solve(_ input: [String]) -> ([Vector], Set<Vector>) {
-        var scanners = parse(input)
-        let primary = scanners.removeFirst()
-        let primaryFace = primary.beacons
+        var unplaced = parse(input)
+        let first = unplaced.removeFirst()
         
         var scannerPositions: [Vector] = [.zero]
-        var knownBeacons = Set(primaryFace)
-
-        while !scanners.isEmpty {
-            let scanner = scanners.removeFirst()
-            var matched = false
-
-            // try to calculate position of the scanner
-            outerloop: for b1 in knownBeacons {
-                // You have to do this each time because the list of known beacons hopefully increases each time
-                let primaryVectorSet = calculateVectors(b1, in: Array(knownBeacons))
-
-                for transform in allTransforms {
-                    let face = scanner.beacons.map { transform($0) }
-                    for b2 in face {
-                        let faceVectors = calculateVectors(b2, in: face)
-                        if primaryVectorSet.intersection(faceVectors).count >= 6 {
-                            let scannerPosition = b2 - b1
-                            scannerPositions.append(scannerPosition)
-                            
-                            // add translated beacons to allBeacons list
-                            for beacon in face {
-                                knownBeacons.insert(beacon - scannerPosition)
-                            }
-
-                            matched = true
-                            break outerloop
-                        }
-                    }
-                }
-            }
+        var knownBeacons = Set(first.beacons)
+        // Scanners whose beacons are in the reference frame and have yet to be compared against.
+        var placed = [first.beacons]
+        var next = 0
+        
+        while next < placed.count, !unplaced.isEmpty {
+            let reference = placed[next]
+            next += 1
             
-            // If scanner was not matched append to the end of the list to check again later.
-            if !matched {
-                scanners.append(scanner)
+            unplaced = unplaced.filter { scanner in
+                guard let (position, beacons) = align(scanner, to: reference) else { return true }
+                scannerPositions.append(position)
+                knownBeacons.formUnion(beacons)
+                placed.append(beacons)
+                return false
             }
         }
         
         return (scannerPositions, knownBeacons)
+    }
+    
+    /// The position of `scanner` and its beacons in the frame of `reference`, if at least 12 of
+    /// their beacons coincide.
+    func align(_ scanner: Scanner, to reference: Face) -> (Vector, Face)? {
+        for transform in allTransforms {
+            let face = scanner.beacons.map(transform)
+            var votes = [Vector: Int]()
+            for known in reference {
+                for beacon in face {
+                    let shift = known - beacon
+                    let count = votes[shift, default: 0] + 1
+                    if count >= 12 {
+                        return (shift, face.map { $0 + shift })
+                    }
+                    votes[shift] = count
+                }
+            }
+        }
+        return nil
     }
     
     public var allTransforms: [(Vector) -> Vector] {

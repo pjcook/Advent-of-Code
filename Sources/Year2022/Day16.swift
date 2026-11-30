@@ -13,60 +13,27 @@ public class Day16 {
     public init() {}
     
     public func part1(_ input: String) -> Int {
-        let chambers = parse(input)
-        let nodes = compressGraph(chambers: chambers)
-        let maxTime = 30
-        var maxValue = 0
-        var maxHistory = [String]()
-        var queue = [(String, [String], Int, Int, Int)]()
-        queue.append(("AA", [], 0, 0, 0))
-        
-        while !queue.isEmpty {
-            let (id, history, time, total, value) = queue.removeFirst()
-            let node = nodes[id]!
-            var newTotal = total
-            var newTime = time
-            
-            guard time < maxTime else { continue }
-
-            var newValue = value
-            
-            // If not already open then open
-            if !history.contains(id), node.flowRate > 0 {
-                newTotal += value
-                newTime += 1
-                newValue += node.flowRate
-            }
-            
-            var destinations = node.destinations.filter({ !history.suffix(1).contains($0.id) })
-            if destinations.isEmpty {
-                destinations = node.destinations
-            }
-            
-            for next in destinations {
-                if newTime + next.distance >= maxTime {
-                    newTotal = newTotal + (newValue * (maxTime - newTime))
-                    maxValue = max(maxValue, newTotal)
-                    maxHistory = history
-                    print(maxValue, newTime, newValue, history)
-                } else {
-                    var newHistory = history
-                    newHistory.append(id)
-                    let newTotal = newTotal + (newValue * next.distance)
-                    queue.append((next.id, newHistory, newTime + next.distance, newTotal, newValue))
-                    print(maxValue, newTime, newHistory)
-                }
-            }
-        }
-        print(maxValue, maxHistory)
-        return maxValue
+        bestPressures(chambers: parse(input), minutes: 30).values.max() ?? 0
     }
     
     public func part2(_ input: String) -> Int {
-        return 1
+        let best = bestPressures(chambers: parse(input), minutes: 26)
+            .sorted(by: { $0.value > $1.value })
+        var result = 0
+        
+        // Sorted by value, so once a pair can't beat the result neither can any later partner
+        for (i, me) in best.enumerated() {
+            if me.value * 2 <= result { break }
+            for elephant in best[(i + 1)...] {
+                if me.value + elephant.value <= result { break }
+                if me.key & elephant.key == 0 {
+                    result = me.value + elephant.value
+                }
+            }
+        }
+        
+        return result
     }
-    
-    var maxValue = 0
 }
 
 extension Day16 {
@@ -102,6 +69,44 @@ extension Day16 {
         public var debugDescription: String {
             "\(id); \(flowRate); \(tunnels.joined(separator: ","));"
         }
+    }
+    
+    /// The most pressure that can be released in `minutes` for every set of opened valves, with the
+    /// set represented as a bitmask over the valves that have a flow rate.
+    func bestPressures(chambers: [String: Chamber], minutes: Int) -> [Int: Int] {
+        let valves = chambers.values.filter { $0.flowRate > 0 }.sorted(by: { $0.id < $1.id })
+        let sources = ["AA"] + valves.map(\.id)
+        
+        // Walking distance between the start and every valve
+        let distances: [[Int]] = sources.map { source in
+            var distance = [source: 0]
+            var queue = [source]
+            var head = 0
+            while head < queue.count {
+                let current = queue[head]
+                head += 1
+                for next in chambers[current]?.tunnels ?? [] where distance[next] == nil {
+                    distance[next] = distance[current]! + 1
+                    queue.append(next)
+                }
+            }
+            return valves.map { distance[$0.id] ?? Int.max / 2 }
+        }
+        
+        var best = [Int: Int]()
+        
+        // `position` is an index into `sources`; valve `i` is source `i + 1`
+        func visit(position: Int, timeLeft: Int, opened: Int, pressure: Int) {
+            best[opened] = max(best[opened] ?? 0, pressure)
+            for (i, valve) in valves.enumerated() where opened & (1 << i) == 0 {
+                let remaining = timeLeft - distances[position][i] - 1
+                guard remaining > 0 else { continue }
+                visit(position: i + 1, timeLeft: remaining, opened: opened | (1 << i), pressure: pressure + remaining * valve.flowRate)
+            }
+        }
+        
+        visit(position: 0, timeLeft: minutes, opened: 0, pressure: 0)
+        return best
     }
     
     public func compressGraph(chambers: [String: Chamber]) -> [String: Node] {
@@ -142,7 +147,7 @@ extension Day16 {
             .replacingOccurrences(of: "; tunnels lead to valves ", with: "|")
             .components(separatedBy: "\n")
         
-        for line in lines {
+        for line in lines where !line.isEmpty {
             let parts = line.components(separatedBy: "|")
             let destinations = parts[2].components(separatedBy: ", ")
             output[parts[0]] = Chamber(id: parts[0], tunnels: destinations, flowRate: Int(parts[1])!)

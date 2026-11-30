@@ -10,71 +10,29 @@ public struct Day22 {
     }
     
     public func part2(_ input: [Int]) -> Int {
-//        print("calculate sequences", Date())
-        let sequences = input.map { calculateSecrets($0, 2000).map({ Int(String(String($0).last!))! }) }
-        var dxSequences = [[Int]]()
-//        print("calculate dxSequences", Date())
-        for seq in sequences {
-            var dxSeq: [Int] = [0]
-            var i = 1
-            var current = seq[0]
-            while i < seq.count {
-                let next = seq[i]
-                dxSeq.append(next - current)
-                current = next
-                i += 1
-            }
-            dxSequences.append(dxSeq)
-        }
+        // Each sequence of four price changes is packed into a base 19 number (changes are -9...9).
+        let sequenceCount = 19 * 19 * 19 * 19
+        var totals = [Int](repeating: 0, count: sequenceCount)
+        var lastSeenBy = [Int](repeating: -1, count: sequenceCount)
         
-//        print("calculate lookupLists", Date())
-        let listCount = dxSequences[0].count
-        var lookupLists = [[[Int]: Int]]()
-        for seqIndex in 0..<sequences.count {
-            let seq = dxSequences[seqIndex]
-            var lookupList: [[Int]: Int] = [:]
-            var i = 4
-            while i < listCount {
-                let a = seq[i-3]
-                let b = seq[i-2]
-                let c = seq[i-1]
-                let d = seq[i]
-                let list = [a, b, c, d]
-                if lookupList[list] == nil {
-                    lookupList[list] = sequences[seqIndex][i]
+        for (buyer, initial) in input.enumerated() {
+            let prices = calculateSecrets(initial, 2000).map { $0 % 10 }
+            
+            for i in 4..<prices.count {
+                var key = 0
+                for j in (i - 3)...i {
+                    key = key * 19 + (prices[j] - prices[j - 1] + 9)
                 }
-                i += 1
-            }
-            lookupLists.append(lookupList)
-        }
-        
-//        print("calculate keys", Date())
-        var keys: Set<[Int]> = []
-        for list in lookupLists {
-            list.keys.forEach { keys.insert($0) }
-        }
-        
-//        print("calculate highestScore", Date())
-        var highestScore = 0
-        var i = 0
-        for key in keys {
-            i += 1
-            var value = 0
-            for list in lookupLists {
-                if let v = list[key] {
-                    value += v
+                
+                // Only the first time a buyer sees a sequence counts.
+                if lastSeenBy[key] != buyer {
+                    lastSeenBy[key] = buyer
+                    totals[key] += prices[i]
                 }
             }
-            if value > highestScore {
-                highestScore = value
-                print(i, keys.count, highestScore, Date())
-            }
-            if i % 1000 == 0 {
-                print(i, Date())
-            }
         }
         
-        return highestScore
+        return totals.max() ?? 0
     }
     
     /*

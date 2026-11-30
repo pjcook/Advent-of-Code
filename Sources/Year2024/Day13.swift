@@ -31,7 +31,7 @@ public struct Day13 {
         var results = 0
         
         for game in games {
-            results += solve3(game, adjusted: true)
+            results += solve(game, adjusted: true)
         }
         
         return results
@@ -70,65 +70,27 @@ extension Day13 {
         return games
     }
     
-    struct Best: Hashable {
-        let score: Int
-        let t1: Int
-        let t2: Int
-        let cost: Int
-        let dx: Int
-    }
-    
-    // Based on Jonathan Paulson's Python solution
-    func solve3(_ game: Game, adjusted: Bool) -> Int {
-        let p2 = adjusted ? 10000000000000 : 0
-        var best: Best?
-        
-        // calculate the shortest most cost effective trajectory as close to an angle of 45 degrees as possible for as far as possible, but leaving wiggle room to brute force the shortest path at the end
-        for t1 in (0..<600) {
-            for t2 in (0..<600) {
-                let cost = 3 * t1 + t2
-                let dx = game.a.x * t1 + game.b.x * t2
-                let dy = game.a.y * t1 + game.b.y * t2
-                
-                if dx > 0, dx == dy {
-                    let score = dx / cost
-                    if best == nil || score < best!.score {
-                        best = Best(score: score, t1: t1, t2: t2, cost: cost, dx: dx)
-                    }
-                }
-            }
-        }
-        
-        guard let best else { return 0 }
-        
-        let amt = (p2 - 40000) / best.dx
-        var cache = [Point: Int]()
-        
-        func findMinimumCost(to point: Point) -> Int {
-            if let result = cache[point] {
-                return result
-            } else if point == .zero {
-                return 0
-            } else if point.x < 0 {
-                return 1000000000000000000
-            } else if point.y < 0 {
-                return 1000000000000000000
-            }
-            
-            let ans = min(3 + findMinimumCost(to: Point(point.x - game.a.x, point.y - game.a.y)), 1 + findMinimumCost(to: Point(point.x - game.b.x, point.y - game.b.y)))
-            cache[point] = ans
-            return ans
-        }
-        
-        let ans = findMinimumCost(to: Point(game.prize.x + p2 - amt * best.dx, game.prize.y + p2 - amt * best.dx))
-        if ans < pow(10, 15) {
-            return ans + amt * best.cost
-        } else {
-            return 0
-        }
-    }
-    
+    /// Solves the two simultaneous equations `a * ax + b * bx = px` and `a * ay + b * by = py`
+    /// directly (Cramer's rule), returning the cost if both press counts are whole numbers.
     func solve(_ game: Game, adjusted: Bool) -> Int {
+        let offset = adjusted ? 10000000000000 : 0
+        let px = game.prize.x + offset
+        let py = game.prize.y + offset
+        let determinant = game.a.x * game.b.y - game.a.y * game.b.x
+        guard determinant != 0 else { return solveBruteForce(game, adjusted: adjusted) }
+        
+        let aNumerator = px * game.b.y - py * game.b.x
+        let bNumerator = game.a.x * py - game.a.y * px
+        guard aNumerator % determinant == 0, bNumerator % determinant == 0 else { return 0 }
+        
+        let a = aNumerator / determinant
+        let b = bNumerator / determinant
+        guard a >= 0, b >= 0 else { return 0 }
+        return a * 3 + b
+    }
+    
+    /// Used when the buttons move in the same direction, so there is not a single solution.
+    func solveBruteForce(_ game: Game, adjusted: Bool) -> Int {
         // prioritise button `b` because it's cheaper to push
         let valueX = adjusted ? game.prize.x + 10000000000000 : game.prize.x
         let valueY = adjusted ? game.prize.y + 10000000000000 : game.prize.y

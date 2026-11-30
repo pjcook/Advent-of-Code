@@ -78,7 +78,13 @@ public class Day23 {
     public var winningBoard: Board?
     public var winningBoardHistory: [Board]?
     
+    private var trackHistory = false
+    /// The lowest score found so far for each arrangement of amphipods.
+    private var lowestScores = [[Int]: Int]()
+    
     public func solve(_ board: Board, printHistory: Bool = false) -> Int {
+        trackHistory = printHistory
+        lowestScores = [:]
         solve(board, history: [])
         if printHistory, let history = winningBoardHistory {
             report(history)
@@ -100,11 +106,14 @@ public class Day23 {
         // If current score not less than any previous min score then give up
         guard board.score < minScore else { return }
         
+        // Give up if this arrangement has already been reached for the same or a lower score
+        let arrangement = board.positions.map(\.rawValue) + board.rooms.flatMap { $0.tiles.map(\.rawValue) }
+        guard board.score < lowestScores[arrangement, default: Int.max] else { return }
+        lowestScores[arrangement] = board.score
+        
         // Walk all possible available moves depth first
         for nextBoard in availableMoves(board) {
-            var newHistory = history
-            newHistory.append(nextBoard)
-            solve(nextBoard, history: newHistory)
+            solve(nextBoard, history: trackHistory ? history + [nextBoard] : [])
         }
     }
     

@@ -57,42 +57,39 @@ public struct Day11 {
     }
     
     public func findLargestPowerSquare2(_ values: [Point: Int]) -> (Point, Int) {
-        var maxValue = 0
+        let width = 301
+        // Summed-area table: table[y * width + x] is the sum of all cells in (1...x, 1...y).
+        var table = [Int](repeating: 0, count: width * width)
+        for y in 1...300 {
+            for x in 1...300 {
+                table[y * width + x] = values[Point(x: x, y: y), default: 0]
+                    + table[(y - 1) * width + x]
+                    + table[y * width + x - 1]
+                    - table[(y - 1) * width + x - 1]
+            }
+        }
+
+        var maxValue = Int.min
         var topLeft = Point.zero
         var size = 1
-        var count = 1
-        for y in (1...300) {
-            for x in (1...300) {
-                let point = Point(x: x, y: y)
-                var value = values[point]!
-
-                let m = max(1, min(300-y, 300-x))
-                for y2 in (1..<m) {
-                    var points = Set<Point>()
-                    for x2 in (0...y2) {
-                        points.insert(Point(x: x+y2, y: y+x2))
-                        points.insert(Point(x: x+x2, y: y+y2))
-                    }
-                    
-                    for p in points {
-                        value += values[p, default: 0]
-                    }
-                    
+        for s in 1...300 {
+            for y in 1...(301 - s) {
+                for x in 1...(301 - s) {
+                    let x2 = x + s - 1
+                    let y2 = y + s - 1
+                    let value = table[y2 * width + x2]
+                        - table[(y - 1) * width + x2]
+                        - table[y2 * width + x - 1]
+                        + table[(y - 1) * width + x - 1]
                     if value > maxValue {
                         maxValue = value
-                        topLeft = point
-                        size = y2 + 1
-                        print(point, count, "\(topLeft.x),\(topLeft.y),\(size)", maxValue)
+                        topLeft = Point(x: x, y: y)
+                        size = s
                     }
-                }
-
-                count += 1
-                if count % 5000 == 0 {
-                    print(count)
                 }
             }
         }
-        
+
         return (topLeft, size)
     }
 }

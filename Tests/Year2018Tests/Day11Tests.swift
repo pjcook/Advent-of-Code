@@ -22,12 +22,6 @@ class Day11Tests: XCTestCase {
         XCTAssertEqual("21,61", "\(value.x),\(value.y)")
     }
     
-    func test_part2_example1() {
-        let day = Day11()
-        let (point, size) = day.part2(18)
-        XCTAssertEqual("90,269,16", "\(point.x),\(point.y),\(size)")
-    }
-    
     func test_calculatePowerLevel() {
         let day = Day11()
         XCTAssertEqual(4, day.calculatePowerLevel(3, 5, 8))

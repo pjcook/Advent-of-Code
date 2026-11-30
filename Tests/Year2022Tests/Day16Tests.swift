@@ -57,10 +57,9 @@ Valve JJ has flow rate=21; tunnel leads to valve II
         XCTAssertNotNil(bb.destinations.first(where: { $0.id == "CC" }))
 
         XCTAssertEqual(1651, day.part1(input))
-        
     }
     
-    func test_part1_parse() {
+    func test_part2_example() {
         let input = """
 Valve AA has flow rate=0; tunnels lead to valves DD, II, BB
 Valve BB has flow rate=13; tunnels lead to valves CC, AA
@@ -73,7 +72,6 @@ Valve HH has flow rate=22; tunnel leads to valve GG
 Valve II has flow rate=0; tunnels lead to valves AA, JJ
 Valve JJ has flow rate=21; tunnel leads to valve II
 """
-        let results = day.parse(input)
-        print(results)
+        XCTAssertEqual(1707, day.part2(input))
     }
 }

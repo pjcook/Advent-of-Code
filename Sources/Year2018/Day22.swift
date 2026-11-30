@@ -56,11 +56,14 @@ private class Cave {
     
     func cheapestPath(to: Point) -> Traversal? {
         var seen = [Key(point: .zero, tool: .torch):0]
-        var pathsToEvaluate = [Traversal(end: .zero, holding: .torch, cost: 0)]
+        var pathsToEvaluate = BinaryHeap<Traversal>(keyPath: \.cost, comparator: <)
+        pathsToEvaluate.insert(Traversal(end: .zero, holding: .torch, cost: 0))
         
-        while !pathsToEvaluate.isEmpty {
-            pathsToEvaluate.sort(by: { $0.cost < $1.cost })
-            let path = pathsToEvaluate.removeFirst()
+        while let path = pathsToEvaluate.pop() {
+            // Skip stale entries that were superseded by a cheaper route
+            if seen[Key(point: path.end, tool: path.holding), default: Int.max] < path.cost {
+                continue
+            }
             
             // Found it, and holding the correct tool
             if path.end == to && path.holding == .torch {
@@ -88,7 +91,7 @@ private class Cave {
             for step in nextSteps {
                 let key = Key(point: step.end, tool: step.holding)
                 if seen[key, default: Int.max] > step.cost {
-                    pathsToEvaluate.append(step)
+                    pathsToEvaluate.insert(step)
                     seen[key] = step.cost
                 }
             }

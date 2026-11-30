@@ -11,72 +11,13 @@ import StandardLibraries
 
 public final class Day11 {
     public init() {}
-    
-    private let validFloors = [1,2,3,4]
-    private var smallest = Int.max
 
     public func part1(_ input: [Floor]) -> Int {
-        smallest = Int.max
-        var floors = [Int: Floor]()
-        input.forEach { floors[$0.id] = $0 }
-        let startBuilding = Building(elevator: 1, floors: Array(floors.values))
-        let deviceCount = startBuilding.devices.count
-
-        return solve(currentFloorId: 1, floors: floors, moveCount: 0, deviceCount: deviceCount)
+        solve(pairs: Day11.pairs(from: input))
     }
     
     public func part2(_ input: [Floor]) -> Int {
         return 1
-    }
-    
-    public struct Building: Hashable {
-        let id: String
-        let elevator: Int
-        let floors: [Floor]
-        
-        init(elevator: Int, floors: [Floor]) {
-            self.elevator = elevator
-            self.floors = floors
-            var id = "E\(elevator)|"
-            for floor in floors {
-                id += "F" + String(floor.id) + floor.devices.map({ $0.key }).sorted().joined(separator: ",") + "|"
-            }
-            self.id = id
-        }
-        
-        var devices: [Device] {
-            var d = Set<Device>()
-            for floor in floors {
-                for device in floor.devices {
-                    d.insert(device)
-                }
-            }
-            return Array(d)
-        }
-        
-        func isValid() -> Bool {
-            for floor in floors {
-                let microchipDevices = floor.devices(by: .microchip)
-                if microchipDevices.count == floor.devices.count || microchipDevices.count == 0 {
-                    continue
-                }
-                
-                for device in microchipDevices {
-                    let key = String(device.id) + DeviceType.generator.rawValue
-                    if floor.devices.first(where: { $0.key == key }) == nil {
-                        return false
-                    }
-                }
-            }
-            return true
-        }
-        
-        public func hash(into hasher: inout Hasher) {
-            hasher.combine(elevator)
-            for floor in floors.sorted(by: { $0.id < $1.id }) {
-                hasher.combine(floor.devices.sorted(by: { $0.key < $1.key }))
-            }
-        }
     }
     
     public struct Floor: Hashable {
@@ -86,12 +27,6 @@ public final class Day11 {
         public init(id: Int, devices: [Device]) {
             self.id = id
             self.devices = devices
-        }
-        
-        func devices(by type: DeviceType) -> [Device] {
-            devices.filter {
-                $0.type == type
-            }
         }
     }
     
@@ -111,88 +46,100 @@ public final class Day11 {
         case generator = "G"
         case microchip = "M"
     }
-    
-    struct Move {
-        let currentFloorId: Int
-        let floors: [Int: Floor]
-        let moveCount: Int
-    }
 }
 
 extension Day11 {
-    func solve(currentFloorId: Int, floors: [Int: Floor], moveCount: Int, deviceCount: Int) -> Int {
-        var processed = 0
-        var nextMoves = [Move]()
-        nextMoves.append(Move(currentFloorId: currentFloorId, floors: floors, moveCount: moveCount))
-        var seen = [String: Int]()
-        seen[Building(elevator: 1, floors: Array(floors.values)).id] = 0
-
-        while !nextMoves.isEmpty {
-            processed += 1
-            let move = nextMoves.removeFirst()
-//            if processed % 10000 == 0 {
-//                print("Processing", processed, nextMoves.count, seen.count, move.moveCount)
-//            }
-            guard move.moveCount < smallest else { continue }
-            guard !isSolved(floors: Array(move.floors.values), deviceCount: deviceCount) else {
-                smallest = min(smallest, move.moveCount)
-//                print("Resolved", smallest, move.moveCount, nextMoves.count)
-                continue
+    /// The zero based floors of one generator and its matching microchip.
+    struct Pair: Hashable, Comparable {
+        var generator: Int
+        var microchip: Int
+        
+        static func < (lhs: Pair, rhs: Pair) -> Bool {
+            (lhs.generator, lhs.microchip) < (rhs.generator, rhs.microchip)
+        }
+    }
+    
+    /// A building state. Pairs are interchangeable, so they are kept sorted to treat equivalent
+    /// states as identical.
+    struct State: Hashable {
+        var elevator: Int
+        var pairs: [Pair]
+        
+        var isValid: Bool {
+            for pair in pairs where pair.microchip != pair.generator {
+                // A microchip without its generator is fried by any other generator on its floor
+                if pairs.contains(where: { $0.generator == pair.microchip }) { return false }
             }
-            let floors = move.floors
-            let currentFloor = floors[move.currentFloorId]!
-            let currentFloorId = move.currentFloorId
-            let moveCount = move.moveCount
-            
-            for device1 in currentFloor.devices {
-                var floorsToProcess = [Int]()
-                if validFloors.contains(currentFloorId + 1) {
-                    floorsToProcess.append(currentFloorId + 1)
-                }
-                if validFloors.contains(currentFloorId - 1) {
-                    floorsToProcess.append(currentFloorId - 1)
-                }
-                
-                // Try to just move single device
-                for floorID in floorsToProcess {
-                    let nextFloor = floors[floorID]!
-                    var newFloors = floors
-                    newFloors[floorID] = Floor(id: floorID, devices: ([device1] + nextFloor.devices).sorted(by: { $0.key < $1.key }))
-                    newFloors[currentFloorId] = Floor(id: currentFloorId, devices: currentFloor.devices.filter({ $0.key != device1.key }).sorted(by: { $0.key < $1.key }))
-                    let building = Building(elevator: floorID, floors: Array(newFloors.values))
-                    let previousMoveCount = seen[building.id]
-                    if (previousMoveCount == nil || previousMoveCount! > moveCount + 1) && building.isValid() {
-                        seen[building.id] = moveCount + 1
-                        nextMoves.append(Move(currentFloorId: floorID, floors: newFloors, moveCount: moveCount + 1))
-                    } else if previousMoveCount == nil {
-                        seen[building.id] = 0
-                    }
-                }
-                
-                // Try to move pairs of devices
-                for device2 in currentFloor.devices where device1 != device2 {
-                    for floorID in floorsToProcess {
-                        let nextFloor = floors[floorID]!
-                        var newFloors = floors
-                        newFloors[floorID] = Floor(id: floorID, devices: [device1, device2] + nextFloor.devices)
-                        newFloors[currentFloorId] = Floor(id: currentFloorId, devices: currentFloor.devices.filter({ ![device1.key, device2.key].contains($0.key) }))
-                        let building = Building(elevator: floorID, floors: Array(newFloors.values))
-                        let previousMoveCount = seen[building.id]
-                        if (previousMoveCount == nil || previousMoveCount! > moveCount + 1) && building.isValid() {
-                            seen[building.id] = moveCount + 1
-                            nextMoves.append(Move(currentFloorId: floorID, floors: newFloors, moveCount: moveCount + 1))
-                        } else if previousMoveCount == nil {
-                            seen[building.id] = 0
-                        }
-                    }
+            return true
+        }
+    }
+    
+    static func pairs(from floors: [Floor]) -> [Pair] {
+        var generators = [Character: Int]()
+        var microchips = [Character: Int]()
+        for floor in floors {
+            for device in floor.devices {
+                switch device.type {
+                case .generator: generators[device.id] = floor.id - 1
+                case .microchip: microchips[device.id] = floor.id - 1
                 }
             }
         }
-
-        return smallest
+        return generators.compactMap { id, generator in
+            microchips[id].map { Pair(generator: generator, microchip: $0) }
+        }
     }
     
-    func isSolved(floors: [Floor], deviceCount: Int) -> Bool {
-        floors.first(where: { $0.id == 4 })!.devices.count == deviceCount
+    /// Breadth first search for the fewest moves to bring everything to the top floor.
+    func solve(pairs: [Pair]) -> Int {
+        let start = State(elevator: 0, pairs: pairs.sorted())
+        let goal = State(elevator: 3, pairs: [Pair](repeating: Pair(generator: 3, microchip: 3), count: pairs.count))
+        var seen: Set<State> = [start]
+        var frontier = [start]
+        var moves = 0
+        
+        while !frontier.isEmpty {
+            if seen.contains(goal) { return moves }
+            moves += 1
+            var next = [State]()
+            for state in frontier {
+                for candidate in nextStates(from: state) where seen.insert(candidate).inserted {
+                    next.append(candidate)
+                }
+            }
+            frontier = next
+        }
+        return -1
+    }
+    
+    /// Valid states reachable by moving one or two devices one floor up or down.
+    private func nextStates(from state: State) -> [State] {
+        // Devices on the elevator's floor as (pair index, isGenerator)
+        var devices = [(index: Int, isGenerator: Bool)]()
+        for (index, pair) in state.pairs.enumerated() {
+            if pair.generator == state.elevator { devices.append((index, true)) }
+            if pair.microchip == state.elevator { devices.append((index, false)) }
+        }
+        
+        var results = [State]()
+        for destination in [state.elevator + 1, state.elevator - 1] where (0...3).contains(destination) {
+            for i in devices.indices {
+                for j in i..<devices.count {
+                    var candidate = state
+                    candidate.elevator = destination
+                    for device in (i == j ? [devices[i]] : [devices[i], devices[j]]) {
+                        if device.isGenerator {
+                            candidate.pairs[device.index].generator = destination
+                        } else {
+                            candidate.pairs[device.index].microchip = destination
+                        }
+                    }
+                    guard candidate.isValid else { continue }
+                    candidate.pairs.sort()
+                    results.append(candidate)
+                }
+            }
+        }
+        return results
     }
 }

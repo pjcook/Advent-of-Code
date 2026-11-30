@@ -219,7 +219,131 @@ public struct Day18 {
         }
     }
     
-    public func part1(_ input: [String], filename: String) -> Int {
+    /// Edge between two points of interest (start or a key) in the reduced graph.
+    private struct KeyRoute {
+        let target: Int
+        let distance: Int
+        /// Bit mask of the doors that must be open to take this route.
+        let doors: Int
+    }
+
+    /// Breadth first search from `origin`, recording every key reachable and the doors on the way.
+    private func routes(from origin: (row: Int, col: Int), grid: [[UInt8]], nodeIndex: [Int: Int], width: Int, firstKey: Int) -> [KeyRoute] {
+        var routes: [KeyRoute] = []
+        var seen = Set<Int>([origin.row * width + origin.col])
+        var queue = [(row: origin.row, col: origin.col, distance: 0, doors: 0)]
+        var head = 0
+        while head < queue.count {
+            let current = queue[head]
+            head += 1
+            for (dr, dc) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                let row = current.row + dr, col = current.col + dc
+                guard grid.indices.contains(row), grid[row].indices.contains(col) else { continue }
+                let cell = grid[row][col]
+                let id = row * width + col
+                guard cell != UInt8(ascii: "#"), seen.insert(id).inserted else { continue }
+                var doors = current.doors
+                if (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains(cell) {
+                    doors |= 1 << Int(cell - UInt8(ascii: "A"))
+                }
+                if let target = nodeIndex[id], target >= firstKey {
+                    routes.append(KeyRoute(target: target, distance: current.distance + 1, doors: doors))
+                }
+                queue.append((row, col, current.distance + 1, doors))
+            }
+        }
+        return routes
+    }
+
+    /// Shortest route collecting every key from the single start in the map.
+    public func part1(_ input: [String]) -> Int {
+        shortestPath(grid: input.filter { !$0.isEmpty }.map { Array($0.utf8) })
+    }
+
+    /// Shortest total steps collecting every key once the centre of the map is split into four vaults,
+    /// each with its own robot.
+    public func part2(_ input: [String]) -> Int {
+        var grid = input.filter { !$0.isEmpty }.map { Array($0.utf8) }
+        for (row, line) in grid.enumerated() {
+            guard let col = line.firstIndex(of: UInt8(ascii: "@")) else { continue }
+            let patch = ["@#@", "###", "@#@"]
+            for (dr, replacement) in zip(-1...1, patch) {
+                for (dc, cell) in zip(-1...1, replacement.utf8) {
+                    grid[row + dr][col + dc] = cell
+                }
+            }
+            break
+        }
+        return shortestPath(grid: grid)
+    }
+
+    /// The grid is reduced to a graph of starts and keys, then searched with Dijkstra over
+    /// (robot positions, keys held) using a bucket queue. Any robot may move on each step.
+    private func shortestPath(grid: [[UInt8]]) -> Int {
+        let width = grid.map(\.count).max() ?? 0
+
+        // The first nodes are the starts, the remaining nodes are keys.
+        var points: [(row: Int, col: Int)] = []
+        var nodeIndex: [Int: Int] = [:]
+        for (row, line) in grid.enumerated() {
+            for (col, cell) in line.enumerated() where cell == UInt8(ascii: "@") {
+                nodeIndex[row * width + col] = points.count
+                points.append((row, col))
+            }
+        }
+        let startCount = points.count
+        var keyBits = Array(repeating: 0, count: startCount)
+        for (row, line) in grid.enumerated() {
+            for (col, cell) in line.enumerated() where (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(cell) {
+                nodeIndex[row * width + col] = points.count
+                points.append((row, col))
+                keyBits.append(1 << Int(cell - UInt8(ascii: "a")))
+            }
+        }
+        let allKeys = keyBits.reduce(0, |)
+        let graph = points.map { routes(from: $0, grid: grid, nodeIndex: nodeIndex, width: width, firstKey: startCount) }
+
+        // State: each robot's node in 5 bit fields above the 26 key bits.
+        let maskBits = 26
+        let nodeBits = 5
+        let keyMask = (1 << maskBits) - 1
+        var initial = 0
+        for robot in 0..<startCount {
+            initial |= robot << (maskBits + robot * nodeBits)
+        }
+        var best: [Int: Int] = [initial: 0]
+        var buckets: [[Int]] = [[initial]]
+        var distance = 0
+        while distance < buckets.count {
+            for state in buckets[distance] {
+                guard best[state] == distance else { continue }
+                let keys = state & keyMask
+                if keys == allKeys { return distance }
+                for robot in 0..<startCount {
+                    let shift = maskBits + robot * nodeBits
+                    let node = (state >> shift) & ((1 << nodeBits) - 1)
+                    for route in graph[node] {
+                        let bit = keyBits[route.target]
+                        guard keys & bit == 0, route.doors & ~keys == 0 else { continue }
+                        let next = (state & ~(((1 << nodeBits) - 1) << shift) & ~keyMask)
+                            | route.target << shift | (keys | bit)
+                        let cost = distance + route.distance
+                        guard cost < best[next, default: Int.max] else { continue }
+                        best[next] = cost
+                        if cost >= buckets.count {
+                            buckets.append(contentsOf: Array(repeating: [], count: cost - buckets.count + 1))
+                        }
+                        buckets[cost].append(next)
+                    }
+                }
+            }
+            buckets[distance] = []
+            distance += 1
+        }
+        return 0
+    }
+
+    func part1Legacy(_ input: [String], filename: String) -> Int {
         let grid = Grid<String>(input)
         let symbols = grid.items.filter { Alphabet.letters.lowercased().contains($0) }.sorted()
         let allSymbols = ["@", "."] + symbols + symbols.map { $0.uppercased() }
@@ -296,10 +420,6 @@ public struct Day18 {
         }
         
         return shortest
-    }
-    
-    public func part2(_ input: [String]) -> Int {
-        1
     }
     
     struct Symbol: Hashable, Codable {

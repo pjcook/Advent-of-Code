@@ -24,7 +24,7 @@ public struct Day15 {
             a = a * af % dx
             b = b * bf % dx
             
-            if a.binary.suffix(16) == b.binary.suffix(16) {
+            if a & 0xFFFF == b & 0xFFFF {
                 count += 1
             }
         }
@@ -36,34 +36,13 @@ public struct Day15 {
         var a = a
         var b = b
         var count = 0
-        var queueA = [Int]()
-        var queueB = [Int]()
-        var pairsPointer = 0
         
-        while queueA.count < 5_000_000 || queueB.count < 5_000_000 {
-            var change = false
-            if queueA.count < 5_000_000 {
-                a = a * af % dx
-                if a % 4 == 0 {
-                    queueA.append(a)
-                    change = true
-                }
-            }
-            if queueB.count < 5_000_000 {
-                b = b * bf % dx
-                if b % 8 == 0 {
-                    queueB.append(b)
-                    change = true
-                }
-            }
+        for _ in 0..<5_000_000 {
+            repeat { a = a * af % dx } while a & 3 != 0
+            repeat { b = b * bf % dx } while b & 7 != 0
             
-            if change, queueA.count > pairsPointer && queueB.count > pairsPointer {
-                let a = queueA[pairsPointer]
-                let b = queueB[pairsPointer]
-                if a.binary.suffix(16) == b.binary.suffix(16) {
-                    count += 1
-                }
-                pairsPointer += 1
+            if a & 0xFFFF == b & 0xFFFF {
+                count += 1
             }
         }
         

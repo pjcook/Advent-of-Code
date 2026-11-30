@@ -13,86 +13,45 @@ public struct Day24 {
     public init() {}
     
     public func part1(_ input: [String]) -> Int {
-        let ports = Set(input.map {
-            $0.split(separator: "/").map(String.init).compactMap(Int.init).sorted()
-        })
-        
-        var strongest = 0
-        let queue = PriorityQueue<Bridge>()
-        var seen = Set<Bridge>()
-        for port in ports where port[0] == 0 {
-            queue.enqueue(Bridge(list: [port], end: port.last!), priority: 1)
-        }
-        
-        while !queue.isEmpty {
-            let bridge = queue.dequeue()!
-            guard !seen.contains(bridge) else { continue }
-            seen.insert(bridge)
-            if bridge.strength > strongest {
-                strongest = bridge.strength
-                print(strongest, queue.queuedItems.count, bridge.list.count)
-            }
-            
-            let next = ports.filter {
-                !bridge.list.contains($0) && ( $0.first == bridge.end || $0.last == bridge.end)
-            }
-            for n in next {
-                queue.enqueue(Bridge(list: bridge.list + [n], end: n.first(where: { $0 != bridge.end }) ?? n.last!), priority: strongest - bridge.strength)
-            }
-        }
-        
-        return strongest
+        search(parse(input)).strongest
     }
     
     public func part2(_ input: [String]) -> Int {
-        let ports = Set(input.map {
-            $0.split(separator: "/").map(String.init).compactMap(Int.init).sorted()
-        })
-        
-        var longest = 0
-        var longestStrongestBridge: Bridge?
-        let queue = PriorityQueue<Bridge>()
-        var seen = Set<Bridge>()
-        for port in ports where port[0] == 0 {
-            queue.enqueue(Bridge(list: [port], end: port.last!), priority: 1)
-        }
-        
-        while !queue.isEmpty {
-            let bridge = queue.dequeue()!
-            guard !seen.contains(bridge) else { continue }
-            seen.insert(bridge)
-            if bridge.list.count > longest || (bridge.list.count == longest && longestStrongestBridge?.strength ?? 0 < bridge.strength) {
-                longestStrongestBridge = bridge
-                longest = bridge.list.count
-                print(longest, queue.queuedItems.count, bridge.strength, longestStrongestBridge?.strength ?? -1)
-            }
-            
-            let next = ports.filter {
-                !bridge.list.contains($0) && ( $0.first == bridge.end || $0.last == bridge.end)
-            }
-            for n in next {
-                queue.enqueue(Bridge(list: bridge.list + [n], end: n.first(where: { $0 != bridge.end }) ?? n.last!), priority: -bridge.list.count)
-            }
-        }
-        
-        return longestStrongestBridge?.strength ?? -1
+        search(parse(input)).longestStrongest
     }
     
-    struct Bridge: Hashable {
-        let list: [[Int]]
-        let end: Int
-        let strength: Int
+    private func parse(_ input: [String]) -> [(Int, Int)] {
+        input.map {
+            let parts = $0.split(separator: "/").compactMap { Int($0) }
+            return (parts[0], parts[1])
+        }
+    }
+    
+    /// Depth first search over every bridge, tracking the strongest overall
+    /// and the strongest of the longest.
+    private func search(_ components: [(Int, Int)]) -> (strongest: Int, longestStrongest: Int) {
+        var used = Array(repeating: false, count: components.count)
+        var strongest = 0
+        var longest = 0
+        var longestStrongest = 0
         
-        init(list: [[Int]], end: Int) {
-            self.list = list
-            self.end = end
-            self.strength = list.reduce([Int](), +).reduce(0, +)
+        func extend(end: Int, strength: Int, length: Int) {
+            strongest = max(strongest, strength)
+            if length > longest || (length == longest && strength > longestStrongest) {
+                longest = length
+                longestStrongest = strength
+            }
+            
+            for i in components.indices where !used[i] {
+                let (p, q) = components[i]
+                guard p == end || q == end else { continue }
+                used[i] = true
+                extend(end: p == end ? q : p, strength: strength + p + q, length: length + 1)
+                used[i] = false
+            }
         }
         
-        init(list: [[Int]], end: Int, score: Int) {
-            self.list = list
-            self.end = end
-            self.strength = score
-        }
+        extend(end: 0, strength: 0, length: 0)
+        return (strongest, longestStrongest)
     }
 }

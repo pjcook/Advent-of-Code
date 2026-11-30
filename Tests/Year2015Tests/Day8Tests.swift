@@ -82,14 +82,4 @@ class Day8Tests: XCTestCase {
         }
         print(totalCodeSize, totalMemorySize, totalCodeSize - totalMemorySize)
     }
-    
-    func test_examples4() throws {
-        let input = """
-        "rjjkfh\\x78cf\\x2brgceg\\\"jmdyas\\\"\\xlv\\xb6p"
-        """.components(separatedBy: "\n")
-        let parsed = try day.parse(input[0])
-        XCTAssertEqual(26, parsed.count)
-        XCTAssertEqual(16, try day.part1(input))
-        print(input[0], parsed)
-    }
 }

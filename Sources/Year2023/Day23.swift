@@ -20,8 +20,6 @@ public struct Day23 {
         var nodes = [Point: [Point: Int]]()
         var visited = Set<Point>()
         var queue = [start]
-        let startTime = Date()
-        print(abs(startTime.timeIntervalSinceNow))
         while !queue.isEmpty {
             let point = queue.removeFirst()
             guard !visited.contains(point) else { continue }
@@ -42,24 +40,36 @@ public struct Day23 {
                 }
             }
         }
-        print(abs(startTime.timeIntervalSinceNow))
-        var queue2 = [([start], 0)]
-        var longestPath = 0
-        while !queue2.isEmpty {
-            let (history, distance) = queue2.removeLast()
-            let point = history.last!
-            for next in nodes[point]! where !history.contains(next.key) {
-                var trail = history
-                trail.append(next.key)
-                if next.key == end {
-                    longestPath = max(longestPath, distance + next.value)
-                    continue
-                }
-                queue2.append((trail, distance + next.value))
-            }
+        
+        // Index the junctions so visited ones can be tracked in a bitmask
+        let points = Array(Set(nodes.keys).union(nodes.values.flatMap(\.keys)))
+        let indexes = Dictionary(uniqueKeysWithValues: points.enumerated().map { ($1, $0) })
+        let edges: [[(to: Int, distance: Int)]] = points.map { point in
+            nodes[point, default: [:]].map { (indexes[$0.key]!, $0.value) }
         }
-        print(abs(startTime.timeIntervalSinceNow))
-        return longestPath
+        guard let startIndex = indexes[start], let endIndex = indexes[end] else { return 0 }
+        
+        // The junction next to the end must go to the end, otherwise it can never be reached
+        var finalIndex: Int?
+        var finalDistance = 0
+        if let last = edges.indices.first(where: { edges[$0].contains(where: { $0.to == endIndex }) && $0 != startIndex }), part2 {
+            finalIndex = last
+            finalDistance = edges[last].first(where: { $0.to == endIndex })!.distance
+        }
+        
+        func longest(from current: Int, visited: UInt64) -> Int? {
+            if current == endIndex { return 0 }
+            if current == finalIndex { return finalDistance }
+            var best: Int?
+            for edge in edges[current] where visited & (1 << UInt64(edge.to)) == 0 {
+                if let rest = longest(from: edge.to, visited: visited | (1 << UInt64(edge.to))) {
+                    best = max(best ?? 0, rest + edge.distance)
+                }
+            }
+            return best
+        }
+        
+        return longest(from: startIndex, visited: 1 << UInt64(startIndex)) ?? 0
     }
     
     func findNextTarget(start: [Point], grid: Grid<String>) -> (Point, Int) {
