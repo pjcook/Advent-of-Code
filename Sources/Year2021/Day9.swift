@@ -1,78 +1,48 @@
-import Foundation
 import StandardLibraries
 
+/// Day 9: Smoke Basin.
+///
+/// The input is a height map of digits. A low point is a cell lower than all of its (up to four)
+/// orthogonal neighbours. Part 1 sums the risk level (height + 1) of every low point. Part 2
+/// measures the basins: each low point has a basin made of every cell that flows down to it, and
+/// since height 9 never belongs to a basin, a basin is the region around a low point bounded by
+/// 9s and the edge. The answer is the product of the three largest basin sizes.
 public struct Day9 {
     public init() {}
-    
+
+    /// Part 1: the sum of the risk levels of all low points.
     public func part1(_ input: [String]) -> Int {
         let grid = Grid<Int>(input)
-        var count = 0
-        let max = Point(grid.columns, grid.rows)
-        for i in (0..<grid.items.count) {
-            let point = Point(i % grid.columns, i / grid.columns)
-            let value = grid[point.x, point.y]
-            if isLowPoint(point, value: value, grid: grid, max: max) {
-                count += value + 1
-            }
-        }
-        
-        return count
+        return lowPoints(in: grid).reduce(0) { $0 + grid[$1] + 1 }
     }
-    
+
+    /// Part 2: the product of the sizes of the three largest basins.
     public func part2(_ input: [String]) -> Int {
         let grid = Grid<Int>(input)
-        var basin = [Int]()
-        let max = Point(grid.columns, grid.rows)
-        for i in (0..<grid.items.count) {
-            let point = Point(i % grid.columns, i / grid.columns)
-            let value = grid[point.x, point.y]
-            if isLowPoint(point, value: value, grid: grid, max: max) {
-                basin.append(calculateBasin(point, grid: grid, max: max))
-            }
-        }
-        
-        return basin
+        return lowPoints(in: grid)
+            .map { basinSize(around: $0, in: grid) }
             .sorted()
             .suffix(3)
             .reduce(1, *)
     }
-    
-    public func isLowPoint(_ point: Point, value: Int, grid: Grid<Int>, max: Point) -> Bool {
-        guard value < 9 else { return false }
-        let n = point.cardinalNeighbors(max: max)
-        var min = Int.max
-        _ = n.map {
-            let value = grid[$0.x, $0.y]
-            if value < min { min = value }
+
+    /// Every low point in reading order.
+    ///
+    /// A cell of height 9 can never be a low point (and is always on a basin boundary), and any
+    /// other cell is a low point when it is strictly lower than every neighbour.
+    private func lowPoints(in grid: Grid<Int>) -> [Point] {
+        grid.items.indices.map(grid.point(for:)).filter { point in
+            let height = grid[point]
+            return height < 9
+                && point.cardinalNeighbors(max: grid.bottomRight).allSatisfy { height < grid[$0] }
         }
-        return value < min
     }
-    
-    public func calculateBasin(_ point: Point, grid: Grid<Int>, max: Point) -> Int {
-        var points = [point:1]
-        findBasin(point, grid: grid, max: max, points: &points)
-        return points.reduce(0, { $0 + $1.value })
-    }
-    
-    public func findBasin(_ point: Point, grid: Grid<Int>, max: Point, points: inout [Point:Int]) {
-        let n = point.cardinalNeighbors(max: max)
-        
-        var n2 = [Point]()
-        for p in n {
-            let value = grid[p.x, p.y]
-            
-            if !points.keys.contains(p) {
-                if value == 9 {
-                    points[p] = 0
-                } else {
-                    points[p] = 1
-                    n2.append(p)
-                }
-            }
-        }
-        
-        for p in n2 {
-            findBasin(p, grid: grid, max: max, points: &points)
-        }
+
+    /// The number of cells in the basin containing `lowPoint`: a flood fill that spreads to
+    /// neighbouring cells until it reaches a 9 or the edge of the map.
+    private func basinSize(around lowPoint: Point, in grid: Grid<Int>) -> Int {
+        BreadthFirstSearch.reachable(from: lowPoint) { point in
+            point.cardinalNeighbors(max: grid.bottomRight).filter { grid[$0] < 9 }
+        }.count
     }
 }

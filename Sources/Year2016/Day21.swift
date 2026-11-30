@@ -1,141 +1,131 @@
-//
-//
-//  File.swift
-//  
-//
-//  Created by PJ on 26/11/2022.
-//
-
 import Algorithms
-import Foundation
 import StandardLibraries
 
+/// Day 21: Scrambled Letters and Hash.
+///
+/// A password is scrambled by a list of operations (swap, rotate, reverse, move). Part 1 applies
+/// them to a password. Part 2 needs the reverse: which password scrambles to a given result.
 public struct Day21 {
     public init() {}
-    
+
+    /// Part 1: the result of scrambling `value` with the operations in `input`.
     public func part1(_ input: [String], value: String) -> String {
-        let operations = input.map { Operation(rawValue: $0)! }
-        var value = value.map(String.init)
-        
-        for op in operations {
-            value = op.process(input: value)
-        }
-        
-        return value.joined()
+        scramble(Array(value), with: input.compactMap(Operation.init(rawValue:)))
     }
-    
-    // Just brute force every permutation of possible inputs running through the original scrambling formula to find what input generates the output that you're trying to unscramble. Or you could try to reverse engineer the functions, but that didn't work out so good.
+
+    /// Part 2: the password that scrambles into `value`.
+    ///
+    /// Operations such as "rotate based on position of letter" are awkward to undo, so instead of
+    /// reversing them this tries every permutation of the letters (only 8! = 40,320 of them),
+    /// scrambles each, and returns the one that gives `value`. Scrambling is a bijection, so
+    /// exactly one permutation matches and the order of the search does not matter.
     public func part2(_ input: [String], value: String) -> String {
-        let operations = input.map { Operation(rawValue: $0)! }
-        
-        for word in value.permutations() {
-            var value2 = word.map(String.init)
-            for op in operations {
-                value2 = op.process(input: value2)
-            }
-            if value == value2.joined() {
-                return String(word)
-            }
+        let operations = input.compactMap(Operation.init(rawValue:))
+
+        for candidate in value.permutations() where scramble(candidate, with: operations) == value {
+            return String(candidate)
         }
-        
+
         return ""
     }
-    
-    /*
-     - swap position X with position Y means that the letters at indexes X and Y (counting from 0) should be swapped.
-     - swap letter X with letter Y means that the letters X and Y should be swapped (regardless of where they appear in the string).
-     - rotate left/right X steps means that the whole string should be rotated; for example, one right rotation would turn abcd into dabc.
-     - rotate based on position of letter X means that the whole string should be rotated to the right based on the index of letter X (counting from 0) as determined before this instruction does any rotations. Once the index is determined, rotate the string to the right one time, plus a number of times equal to that index, plus one additional time if the index was at least 4.
-     - reverse positions X through Y means that the span of letters at indexes X through Y (including the letters at X and Y) should be reversed in order.
-     - move position X to position Y means that the letter which is at index X should be removed from the string, then inserted such that it ends up at index Y.
-     */
+
+    private func scramble(_ password: [Character], with operations: [Operation]) -> String {
+        String(operations.reduce(password) { $1.process(input: $0) })
+    }
+
+    /// One scrambling step.
+    ///
+    /// - `swapPosition(x, y)`: swap the letters at indexes x and y.
+    /// - `swapLetter(a, b)`: swap letters a and b wherever they are.
+    /// - `rotateLeft(n)` / `rotateRight(n)`: rotate the whole password n steps.
+    /// - `rotateBasedOnPosition(a)`: rotate right once, plus the index of letter a, plus once more
+    ///   if that index was at least 4.
+    /// - `reversePositions(x, y)`: reverse the span from index x to y inclusive.
+    /// - `movePosition(x, y)`: remove the letter at x and re-insert it so it ends up at index y.
     enum Operation {
         case swapPosition(Int, Int)
-        case swapLetter(String, String)
+        case swapLetter(Character, Character)
         case rotateLeft(Int)
         case rotateRight(Int)
-        case rotateBasedOnPosition(String)
+        case rotateBasedOnPosition(Character)
         case reversePositions(Int, Int)
         case movePosition(Int, Int)
-        
-        func process(input: [String]) -> [String] {
+
+        func process(input: [Character]) -> [Character] {
             var output = input
             switch self {
             case let .swapPosition(x, y):
-                output[y] = input[x]
-                output[x] = input[y]
-                
+                output.swapAt(x, y)
+
             case let .swapLetter(a, b):
-                let x = input.firstIndex(of: a)!
-                let y = input.firstIndex(of: b)!
-                output[y] = input[x]
-                output[x] = input[y]
-                
+                if let x = input.firstIndex(of: a), let y = input.firstIndex(of: b) {
+                    output.swapAt(x, y)
+                }
+
             case let .rotateLeft(steps):
-                output = input.suffix(input.count - steps) + input.prefix(steps)
-                
+                output = Operation.rotated(input, right: -steps)
+
             case let .rotateRight(steps):
-                output = input.suffix(steps) + input.prefix(input.count - steps)
-                
+                output = Operation.rotated(input, right: steps)
+
             case let .rotateBasedOnPosition(a):
-                let index = input.firstIndex(of: a)!
-                let steps = (1 + index + (index >= 4 ? 1 : 0)) % input.count
-                output = input.suffix(steps) + input.prefix(input.count - steps)
-                
+                if let index = input.firstIndex(of: a) {
+                    output = Operation.rotated(input, right: 1 + index + (index >= 4 ? 1 : 0))
+                }
+
             case let .reversePositions(x, y):
-                for (i, j) in zip(x...y, (x...y).reversed()) {
-                    output[i] = input[j]
-                }
-                
+                output[x...y].reverse()
+
             case let .movePosition(x, y):
-                output.remove(at: x)
-                if y < output.count {
-                    output.insert(input[x], at: y)
-                } else {
-                    output.append(input[x])
-                }
+                let letter = output.remove(at: x)
+                output.insert(letter, at: min(y, output.count))
             }
             return output
         }
-        
+
+        /// Rotates `letters` right by `steps` (left when negative), wrapping around.
+        private static func rotated(_ letters: [Character], right steps: Int) -> [Character] {
+            guard !letters.isEmpty else { return letters }
+            let shift = ((steps % letters.count) + letters.count) % letters.count
+            return Array(letters.suffix(shift) + letters.dropLast(shift))
+        }
+
+        /// Reads one line of the puzzle input, returning `nil` if it is not recognised.
         init?(rawValue: String) {
             let parts = rawValue.split(separator: " ")
-            switch parts[0] {
-            case "swap":
-                switch parts[1] {
-                case "letter":
-                    self = .swapLetter(String(parts[2]), String(parts[5]))
-                    
-                case "position":
-                    self = .swapPosition(Int(parts[2])!, Int(parts[5])!)
-                    
-                default:
-                    fatalError("oops")
-                }
-                
-            case "rotate":
-                switch parts[1] {
-                case "right":
-                    self = .rotateRight(Int(parts[2])!)
-                    
-                case "left":
-                    self = .rotateLeft(Int(parts[2])!)
-                    
-                case "based":
-                    self = .rotateBasedOnPosition(String(parts[6]))
-                    
-                default:
-                    fatalError("oops")
-                }
-                
-            case "reverse":
-                self = .reversePositions(Int(parts[2])!, Int(parts[4])!)
-                
-            case "move":
-                self = .movePosition(Int(parts[2])!, Int(parts[5])!)
-                
+            guard parts.count >= 3 else { return nil }
+
+            switch (parts[0], parts[1]) {
+            case ("swap", "letter"):
+                guard parts.count == 6, let a = parts[2].first, let b = parts[5].first else { return nil }
+                self = .swapLetter(a, b)
+
+            case ("swap", "position"):
+                guard parts.count == 6, let x = Int(parts[2]), let y = Int(parts[5]) else { return nil }
+                self = .swapPosition(x, y)
+
+            case ("rotate", "right"):
+                guard let steps = Int(parts[2]) else { return nil }
+                self = .rotateRight(steps)
+
+            case ("rotate", "left"):
+                guard let steps = Int(parts[2]) else { return nil }
+                self = .rotateLeft(steps)
+
+            case ("rotate", "based"):
+                guard parts.count == 7, let letter = parts[6].first else { return nil }
+                self = .rotateBasedOnPosition(letter)
+
+            case ("reverse", _):
+                guard parts.count == 5, let x = Int(parts[2]), let y = Int(parts[4]) else { return nil }
+                self = .reversePositions(x, y)
+
+            case ("move", _):
+                guard parts.count == 6, let x = Int(parts[2]), let y = Int(parts[5]) else { return nil }
+                self = .movePosition(x, y)
+
             default:
-                fatalError("oops")
+                return nil
             }
         }
     }

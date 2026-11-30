@@ -1,133 +1,94 @@
-import Foundation
+import Algorithms
 
-// https://www.reddit.com/r/adventofcode/comments/1pk87hl/2025_day_10_part_2_bifurcate_your_way_to_victory/
-public class Day10part2 {
+/// Day 10, part 2: reach the joltage levels.
+///
+/// Now each button press adds one to every counter it is wired to, and every counter must end up
+/// at an exact target. Searching over press counts directly is hopeless, so this uses the
+/// "bifurcation" idea from
+/// https://www.reddit.com/r/adventofcode/comments/1pk87hl/2025_day_10_part_2_bifurcate_your_way_to_victory/
+///
+/// Split the presses of each button into an odd or even count. The buttons pressed an odd number
+/// of times, each once, fix the parity of every counter. What is left is an even number of presses
+/// of each button, which is the same as pressing a set of buttons `n` times and doubling the
+/// result. So to solve a goal:
+///
+/// 1. choose a subset of buttons to press once each, whose total effect has the same parity as
+///    the goal and does not exceed it;
+/// 2. subtract that effect, halve what remains, and solve that smaller goal recursively;
+/// 3. the cost is the subset size plus twice the cost of the smaller goal.
+///
+/// The cheapest choice wins. Goals shrink by half each level so the recursion is shallow, and the
+/// same goals recur a lot so the results are memoised.
+public struct Day10part2 {
     public init() {}
 
-    // MARK: - Python Logic Conversion
+    /// A stand-in for "no way to reach this goal", large enough never to win a comparison.
+    private static let unreachable = 1_000_000
 
-    // Helper to generate all combinations of button presses
-    func combinations<T>(_ elements: [T], k: Int) -> [[T]] {
-        guard k > 0 else { return [[]] }
-        guard elements.count >= k else { return [] }
-        if k == 1 { return elements.map { [$0] } }
-        var result: [[T]] = []
-
-        for (i, el) in elements.enumerated() {
-            let rest = Array(elements[(i+1)...])
-            for comb in combinations(rest, k: k-1) {
-                result.append([el] + comb)
-            }
-        }
-
-        return result
-    }
-
-    // Generate patterns as in Python
-    func patterns(coeffs: [[Int]]) -> [ [Int] : [ [Int] : Int ] ] {
-        let numButtons = coeffs.count
-        let numVariables = coeffs[0].count
-        var out: [ [Int] : [ [Int] : Int ] ] = [:]
-
-        // Generate all parity patterns
-        let parityPatterns = product(Array(repeating: [0,1], count: numVariables))
-
-        for parity in parityPatterns {
-            out[parity] = [:]
-        }
-
-        for numPressed in 0...numButtons {
-            for buttons in combinations(Array(0..<numButtons), k: numPressed) {
-                var pattern = Array(repeating: 0, count: numVariables)
-
-                for i in buttons {
-                    for j in 0..<numVariables {
-                        pattern[j] += coeffs[i][j]
-                    }
-                }
-
-                let parityPattern = pattern.map { $0 % 2 }
-                if out[parityPattern]?[pattern] == nil {
-                    out[parityPattern]?[pattern] = numPressed
-                }
-            }
-        }
-        return out
-    }
-
-    // Cartesian product helper
-    func product(_ arrays: [[Int]]) -> [[Int]] {
-        var result: [[Int]] = [[]]
-
-        for array in arrays {
-            var newResult: [[Int]] = []
-            for prefix in result {
-                for value in array {
-                    newResult.append(prefix + [value])
-                }
-            }
-            result = newResult
-        }
-
-        return result
-    }
-
-    // Memoization for solve_single_aux
-    var solveSingleAuxCache: [ [Int] : Int ] = [:]
-
-    func solveSingle(coeffs: [[Int]], goal: [Int]) -> Int {
-        let patternCosts = patterns(coeffs: coeffs)
-        solveSingleAuxCache = [:]
-        func solveSingleAux(_ goal: [Int]) -> Int {
-            if goal.allSatisfy({ $0 == 0 }) { return 0 }
-            if let cached = solveSingleAuxCache[goal] { return cached }
-            var answer = 1000000
-            let parity = goal.map { $0 % 2 }
-            if let patternsForParity = patternCosts[parity] {
-                for (pattern, patternCost) in patternsForParity {
-                    if zip(pattern, goal).allSatisfy({ $0 <= $1 }) {
-                        let newGoal = zip(pattern, goal).map { (i, j) in (j - i) / 2 }
-                        let candidate = patternCost + 2 * solveSingleAux(newGoal)
-                        answer = min(answer, candidate)
-                    }
-                }
-            }
-            solveSingleAuxCache[goal] = answer
-            return answer
-        }
-        return solveSingleAux(goal)
-    }
-
-    // Parse a line as in Python
-    func parseLine(_ line: String) -> (coeffs: [[Int]], goal: [Int])? {
-        let parts = line.split(separator: " ").map { String($0) }
-        guard parts.count >= 2 else { return nil }
-        let goalStr = parts.last!
-        let goal = goalStr.trimmingCharacters(in: CharacterSet(charactersIn: "()[]{}"))
-            .split(separator: ",").compactMap { Int($0) }
-        let coeffs = parts[1..<(parts.count-1)].map {
-            $0.trimmingCharacters(in: CharacterSet(charactersIn: "()[]{}"))
-                .split(separator: ",").compactMap { Int($0) }
-        }
-        
-        // Convert to binary presence as in Python
-        let coeffsBinary = coeffs.map { r in
-            (0..<goal.count).map { i in r.contains(i) ? 1 : 0 }
-        }
-        return (coeffsBinary, goal)
-    }
-
-    // Main solve function
+    /// The fewest presses needed to reach the joltage of every machine, added up.
     public func solve(_ input: [String]) -> Int {
-        var score = 0
-        for (i, line) in input.enumerated() {
-            guard let (coeffs, goal) = parseLine(line) else { continue }
-            let subscore = solveSingle(coeffs: coeffs, goal: goal)
-            print("Line \(i+1)/\(input.count): answer \(subscore)")
-            score += subscore
-        }
-        print(score)
-        return score
+        input
+            .compactMap(Day10.Machine.init)
+            .reduce(0) { $0 + fewestPresses(for: $1) }
     }
 
+    /// The fewest presses that bring one machine's counters to its joltage levels.
+    private func fewestPresses(for machine: Day10.Machine) -> Int {
+        var solver = Solver(patterns: patterns(for: machine))
+        return solver.cost(of: machine.joltage)
+    }
+
+    /// Every effect that pressing each button at most once can have, with the fewest buttons
+    /// that produce it, grouped by the parity of the effect on each counter.
+    ///
+    /// Subsets are tried smallest first, so the first time an effect appears is its cheapest.
+    private func patterns(for machine: Day10.Machine) -> [[Int]: [[Int]: Int]] {
+        let counterCount = machine.joltage.count
+        var result: [[Int]: [[Int]: Int]] = [:]
+
+        for size in 0...machine.buttons.count {
+            for subset in machine.buttons.indices.combinations(ofCount: size) {
+                var effect = Array(repeating: 0, count: counterCount)
+                for button in subset {
+                    for counter in machine.buttons[button] where counter < counterCount {
+                        effect[counter] += 1
+                    }
+                }
+
+                let parity = effect.map { $0 % 2 }
+                if result[parity, default: [:]][effect] == nil {
+                    result[parity, default: [:]][effect] = size
+                }
+            }
+        }
+
+        return result
+    }
+
+    /// Memoised recursive search over goals.
+    private struct Solver {
+        let patterns: [[Int]: [[Int]: Int]]
+        var cache: [[Int]: Int] = [:]
+
+        init(patterns: [[Int]: [[Int]: Int]]) {
+            self.patterns = patterns
+        }
+
+        /// The fewest presses to reach `goal`, or `unreachable` if none exist.
+        mutating func cost(of goal: [Int]) -> Int {
+            if goal.allSatisfy({ $0 == 0 }) { return 0 }
+            if let cached = cache[goal] { return cached }
+
+            var best = Day10part2.unreachable
+            let parity = goal.map { $0 % 2 }
+
+            for (effect, presses) in patterns[parity] ?? [:] where zip(effect, goal).allSatisfy({ $0 <= $1 }) {
+                let remainder = zip(effect, goal).map { ($1 - $0) / 2 }
+                best = min(best, presses + 2 * cost(of: remainder))
+            }
+
+            cache[goal] = best
+            return best
+        }
+    }
 }

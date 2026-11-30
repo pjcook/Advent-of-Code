@@ -1,183 +1,110 @@
-//
-//
-//  File.swift
-//  
-//
-//  Created by PJ on 26/11/2022.
-//
+import StandardLibraries
 
-import Foundation
-
+/// Day 10: Balance Bots.
+///
+/// Bots hold microchips and, as soon as one holds two, it hands the lower chip and the higher chip
+/// to the bots or output bins named in its rule. The whole factory is a simulation: keep a queue of
+/// bots that are ready (holding two chips), let each one act, and queue any bot that becomes ready
+/// as a result. The order bots act in does not change who ends up comparing which chips, because
+/// every bot's rule sends each chip to a fixed place.
 public struct Day10 {
     public init() {}
-    
+
+    /// Part 1: the number of the bot that compares the two chips in `find`.
     public func part1(_ input: [String], find: [Int]) -> Int {
-        let bots = parse(input)
-        var outputs = [Int: Int]()
-        
-        while bots.values.filter({ $0.values.count != 2 }).count > 0 {
-            for bot in bots.values.filter({ $0.values.count == 2 }) {
-                let l = bot.values.sorted().first!
-                let h = bot.values.sorted().last!
-                switch bot.low {
-                case .bot(let botID):
-                    bots[botID]!.values.insert(l)
-                case .output(let index):
-                    outputs[index] = l
-                }
-                
-                switch bot.high {
-                case .bot(let botID):
-                    bots[botID]!.values.insert(h)
-                case .output(let index):
-                    outputs[index] = h
-                }
-            }
-        }
-        
-        let sortedFind = find.sorted()
-        for bot in bots.values {
-            if bot.values.sorted() == sortedFind {
-                return bot.id
-            }
-        }
-        return -1
+        let target = find.sorted()
+        let result = (try? run(input)) ?? Result()
+        return result.comparisons.first { [$0.low, $0.high] == target }?.bot ?? -1
     }
-    
+
+    /// Part 2: the product of the chips in output bins 0, 1 and 2.
     public func part2(_ input: [String]) -> Int {
-        let bots = parse(input)
-        var outputs = [Int: Int]()
-        
-        while bots.values.filter({ $0.values.count != 2 }).count > 0 {
-            for bot in bots.values.filter({ $0.values.count == 2 }) {
-                let l = bot.values.sorted().first!
-                let h = bot.values.sorted().last!
-                switch bot.low {
-                case .bot(let botID):
-                    bots[botID]!.values.insert(l)
-                case .output(let index):
-                    outputs[index] = l
-                }
-                
-                switch bot.high {
-                case .bot(let botID):
-                    bots[botID]!.values.insert(h)
-                case .output(let index):
-                    outputs[index] = h
-                }
-            }
-        }
-        
-        for bot in bots.values {
-            let l = bot.values.sorted().first!
-            let h = bot.values.sorted().last!
-            switch bot.low {
-            case .bot(let botID):
-                bots[botID]!.values.insert(l)
-            case .output(let index):
-                outputs[index] = l
-            }
-            
-            switch bot.high {
-            case .bot(let botID):
-                bots[botID]!.values.insert(h)
-            case .output(let index):
-                outputs[index] = h
-            }
-        }
-        
-        return [outputs[0, default: 1], outputs[1, default: 1], outputs[2, default: 1]].reduce(1, *)
+        let result = (try? run(input)) ?? Result()
+        return [0, 1, 2].reduce(1) { $0 * result.outputs[$1, default: 1] }
     }
-    
-    final class Bot {
-        let id: Int
-        let low: Destination
-        let high: Destination
-        var values: Set<Int> = []
-        
-        init(id: Int, low: Destination, high: Destination) {
-            self.id = id
-            self.low = low
-            self.high = high
-        }
-    }
-    
+
+    /// Where a bot sends a chip.
     enum Destination {
         case bot(Int)
         case output(Int)
     }
+
+    /// A bot's rule for where its lower and higher chips go.
+    struct Rule {
+        let low: Destination
+        let high: Destination
+    }
+
+    /// One bot comparing two chips.
+    struct Comparison {
+        let bot: Int
+        let low: Int
+        let high: Int
+    }
+
+    /// Everything that happened when the factory ran to completion.
+    struct Result {
+        var comparisons: [Comparison] = []
+        var outputs: [Int: Int] = [:]
+    }
+
+    /// Runs the factory until no bot holds two chips, recording every comparison and the chip
+    /// that ended in each output bin.
+    func run(_ input: [String]) throws -> Result {
+        let (rules, starting) = try parse(input)
+        var holding = starting
+        var ready = Queue<Int>()
+        for (bot, chips) in holding where chips.count == 2 { ready.enqueue(bot) }
+
+        var result = Result()
+
+        while let bot = ready.dequeue(), let rule = rules[bot] {
+            let chips = holding[bot, default: []].sorted()
+            holding[bot] = []
+            result.comparisons.append(Comparison(bot: bot, low: chips[0], high: chips[1]))
+
+            for (destination, chip) in [(rule.low, chips[0]), (rule.high, chips[1])] {
+                switch destination {
+                case let .output(index):
+                    result.outputs[index] = chip
+                case let .bot(target):
+                    holding[target, default: []].append(chip)
+                    if holding[target]?.count == 2 { ready.enqueue(target) }
+                }
+            }
+        }
+
+        return result
+    }
 }
 
 extension Day10 {
-    func parse(_ input: [String]) -> [Int: Bot] {
-        var spareValues = [(Int, Int)]()
-        var bots: [Int: Bot] = [:]
-        
-        for line in input {
-            if line.hasPrefix("value") {
-                let values = line
-                    .replacingOccurrences(of: "value ", with: "")
-                    .replacingOccurrences(of: "goes to bot ", with: "")
-                    .split(separator: " ")
-                    .map({ Int($0)! })
-                
-                if let bot = bots[values[1]] {
-                    bot.values.insert(values[0])
-                } else {
-                    spareValues.append((values[0], values[1]))
-                }
-            } else if line.hasPrefix(("bot")) {
-                if line.contains("gives low to bot ") {
-                    if line.contains("and high to bot ") {
-                        let values = line
-                            .replacingOccurrences(of: "gives low to bot ", with: "")
-                            .replacingOccurrences(of: "and high to bot ", with: "")
-                            .replacingOccurrences(of: "bot ", with: "")
-                            .split(separator: " ")
-                            .map({ Int($0)! })
-                        let bot = Bot(id: values[0], low: .bot(values[1]), high: .bot(values[2]))
-                        bots[values[0]] = bot
-                    } else {
-                        let values = line
-                            .replacingOccurrences(of: "gives low to bot ", with: "")
-                            .replacingOccurrences(of: "and high to output ", with: "")
-                            .replacingOccurrences(of: "bot ", with: "")
-                            .split(separator: " ")
-                            .map({ Int($0)! })
-                        let bot = Bot(id: values[0], low: .bot(values[1]), high: .output(values[2]))
-                        bots[values[0]] = bot
-                    }
-                } else {
-                    if line.contains("and high to bot ") {
-                        let values = line
-                            .replacingOccurrences(of: "gives low to output ", with: "")
-                            .replacingOccurrences(of: "and high to bot ", with: "")
-                            .replacingOccurrences(of: "bot ", with: "")
-                            .split(separator: " ")
-                            .map({ Int($0)! })
-                        let bot = Bot(id: values[0], low: .output(values[1]), high: .bot(values[2]))
-                        bots[values[0]] = bot
-                    } else {
-                        let values = line
-                            .replacingOccurrences(of: "gives low to output ", with: "")
-                            .replacingOccurrences(of: "and high to output ", with: "")
-                            .replacingOccurrences(of: "bot ", with: "")
-                            .split(separator: " ")
-                            .map({ Int($0)! })
-                        let bot = Bot(id: values[0], low: .output(values[1]), high: .output(values[2]))
-                        bots[values[0]] = bot
-                    }
-                }
+    private static let valueRegex = try! RegularExpression(pattern: #"^value (\d+) goes to bot (\d+)$"#)
+    private static let ruleRegex = try! RegularExpression(
+        pattern: #"^bot (\d+) gives low to (bot|output) (\d+) and high to (bot|output) (\d+)$"#
+    )
+
+    /// Reads the rules for each bot and the chips each bot starts with.
+    func parse(_ input: [String]) throws -> (rules: [Int: Rule], chips: [Int: [Int]]) {
+        var rules = [Int: Rule]()
+        var chips = [Int: [Int]]()
+
+        for line in input where !line.isEmpty {
+            if let match = try? Self.valueRegex.match(line) {
+                chips[try match.integer(at: 1), default: []].append(try match.integer(at: 0))
             } else {
-                fatalError("Boom!")
+                let match = try Self.ruleRegex.match(line)
+                rules[try match.integer(at: 0)] = Rule(
+                    low: try destination(match.string(at: 1), match.integer(at: 2)),
+                    high: try destination(match.string(at: 3), match.integer(at: 4))
+                )
             }
         }
-        
-        for (value, botID) in spareValues {
-            let bot = bots[botID]!
-            bot.values.insert(value)
-        }
-        
-        return bots
+
+        return (rules, chips)
+    }
+
+    private func destination(_ kind: String, _ index: Int) -> Destination {
+        kind == "bot" ? .bot(index) : .output(index)
     }
 }

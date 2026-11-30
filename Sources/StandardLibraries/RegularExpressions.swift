@@ -71,7 +71,15 @@ public struct RegularExpression {
 // MARK: - Errors
 extension RegularExpression {
     /// Thrown by ``RegularExpression/match(_:)`` when the pattern doesn't occur in the input.
-    public struct NoMatch: Error { public let input: String }
+    public struct NoMatch: Error {
+        public let input: String
+
+        /// Creates the error for `input`. Public so callers can reuse it when their own
+        /// validation of a parsed line fails.
+        public init(input: String) {
+            self.input = input
+        }
+    }
     /// Thrown when asking for a capture group that doesn't exist.
     public struct OutOfBounds: Error {}
     /// Thrown by ``RegularExpression/Match/integer(at:)`` when the capture group isn't a valid `Int`.

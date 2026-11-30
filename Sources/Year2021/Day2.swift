@@ -1,171 +1,145 @@
-import Foundation
 import StandardLibraries
 
+/// Day 2: Dive!
+///
+/// The submarine follows a course of `forward X`, `down X` and `up X` commands. Part 1 treats
+/// down/up as changing depth directly; part 2 reinterprets them as changing an "aim", with
+/// forward moving along the aim. The answer is the final horizontal position multiplied by depth.
+///
+/// Three equivalent implementations are provided: parse into `Command`s first (`part1`/`part2`),
+/// read the first letter and last digit of each line directly (`part1b`/`part2b`), and match each
+/// line with a regular expression (`part1c`/`part2c`).
 public struct Day2 {
     public init() {}
-    
-    // Submarine commands
+
+    /// A submarine command.
     public enum Command {
         case up(Int)
         case down(Int)
         case forward(Int)
     }
-        
-    /*
-     Your horizontal position and depth both start at 0. Follow the steps in the puzzle input to get the horizontal and depth positions, then multiply these together for the answer.
-     */
-    public func part1(_ input: [String]) -> Int {
-        // Parse the puzzle input
-        let commands = parse(input)
-        var depth = 0
+
+    /// The submarine's state. Part 1 never changes `aim`, and instead treats it as depth.
+    private struct Submarine {
         var horizontal = 0
-        // Run each command to calculate the depth and horizontal positions
-        for command in commands {
+        var depth = 0
+        var aim = 0
+
+        var answer: Int { horizontal * depth }
+    }
+
+    /// Part 1: `down`/`up` change the depth directly.
+    public func part1(_ input: [String]) -> Int {
+        var submarine = Submarine()
+        for command in parse(input) {
             switch command {
-            case let .forward(value): horizontal += value
-            case let .up(value): depth -= value
-            case let .down(value): depth += value
+            case let .forward(value): submarine.horizontal += value
+            case let .up(value): submarine.depth -= value
+            case let .down(value): submarine.depth += value
             }
         }
-        // calculate the result
-        return depth * horizontal
+        return submarine.answer
     }
-    
-    /*
-     Based on your calculations, the planned course doesn't seem to make any sense. You find the submarine manual and discover that the process is actually slightly more complicated.
 
-     In addition to horizontal position and depth, you'll also need to track a third value, aim, which also starts at 0. The commands also mean something entirely different than you first thought:
-
-     • down X increases your aim by X units.
-     • up X decreases your aim by X units.
-     • forward X does two things:
-       - It increases your horizontal position by X units.
-       - It increases your depth by your aim multiplied by X.
-     
-     Now, the above example does something different:
-
-     • forward 5 adds 5 to your horizontal position, a total of 5. Because your aim is 0, your depth does not change.
-     • down 5 adds 5 to your aim, resulting in a value of 5.
-     • forward 8 adds 8 to your horizontal position, a total of 13. Because your aim is 5, your depth increases by 8*5=40.
-     */
+    /// Part 2: `down`/`up` change the aim, and `forward` also changes depth by `aim * value`.
     public func part2(_ input: [String]) -> Int {
-        // Parse the puzzle input
-        let commands = parse(input)
-        var depth = 0
-        var horizontal = 0
-        var aim = 0
-        // Run each command to calculate the depth horizontal and aim positions
-        for command in commands {
+        var submarine = Submarine()
+        for command in parse(input) {
             switch command {
             case let .forward(value):
-                horizontal += value
-                depth += value * aim
-            case let .up(value): aim -= value
-            case let .down(value): aim += value
+                submarine.horizontal += value
+                submarine.depth += value * submarine.aim
+            case let .up(value): submarine.aim -= value
+            case let .down(value): submarine.aim += value
             }
         }
-        return depth * horizontal
+        return submarine.answer
     }
-    
-    /*
-     Parse the input file, instructions look like:
-     up 3
-     down 8
-     forward 2
-     
-     Hint: scanning the input file by eye, the number is always single digit, and the first letter of each command is unique.
-     */
-    public func parse(_ input: [String]) -> [Command] {
-        var commands = [Command]()
-        // process each line in the input file to generate commands
-        for line in input {
-            // the value is always the last character on the line
-            let value = Int(String(line.last!))!
-            // through trial and error I figured out that ".hasPrefix()" was the quickest method to determine which command to use
-            if line.hasPrefix("f") {
-                commands.append(.forward(value))
-            } else if line.hasPrefix("u") {
-                commands.append(.up(value))
-            } else if line.hasPrefix("d") {
-                commands.append(.down(value))
-            }
-        }
-        return commands
-    }
-    
-    // Version that skips the parsing step and simply calculates the answer as it processes each line directly.
-    public func part1b(_ input: [String]) -> Int {
-        var depth = 0
-        var horizontal = 0
-        for line in input {
-            let value = Int(String(line.last!))!
-            if line.hasPrefix("f") {
-                horizontal += value
-            } else if line.hasPrefix("u") {
-                depth -= value
-            } else if line.hasPrefix("d") {
-                depth += value
-            }
-        }
-        return depth * horizontal
-    }
-    
-    public func part2b(_ input: [String]) -> Int {
-        var depth = 0
-        var horizontal = 0
-        var aim = 0
-        for line in input {
-            let value = Int(String(line.last!))!
-            if line.hasPrefix("f") {
-                horizontal += value
-                depth += value * aim
-            } else if line.hasPrefix("u") {
-                aim -= value
-            } else if line.hasPrefix("d") {
-                aim += value
-            }
-        }
-        return depth * horizontal
-    }
-    
-    // Version using regular expressions to process each input line
-    public let regex = try! RegularExpression(pattern: "^(forward|up|down) (\\d+)$")
 
-    public func part1c(_ input: [String]) throws -> Int {
-        var depth = 0
-        var horizontal = 0
-        for line in input {
-            let match = try regex.match(line)
-            let command = try match.string(at: 0)
-            let value = try match.integer(at: 1)
-            if command == "forward" {
-                horizontal += value
-            } else if command == "up" {
-                depth -= value
-            } else if command == "down" {
-                depth += value
+    /// Parses lines such as `forward 2` into commands.
+    ///
+    /// Scanning the input shows the number is always a single digit at the end of the line and
+    /// that the first letter of each command is unique, so `hasPrefix` is enough (and fastest).
+    /// Lines that match no command are ignored.
+    public func parse(_ input: [String]) -> [Command] {
+        input.compactMap { line in
+            guard let last = line.last, let value = last.wholeNumberValue else { return nil }
+            if line.hasPrefix("f") {
+                return .forward(value)
+            } else if line.hasPrefix("u") {
+                return .up(value)
+            } else if line.hasPrefix("d") {
+                return .down(value)
             }
+            return nil
         }
-        return depth * horizontal
     }
-    
-    public func part2c(_ input: [String]) throws -> Int {
-        var depth = 0
-        var horizontal = 0
-        var aim = 0
+
+    /// Part 1 without a parse step: the answer is calculated as each line is read.
+    public func part1b(_ input: [String]) -> Int {
+        var submarine = Submarine()
         for line in input {
-            let match = try regex.match(line)
-            let command = try match.string(at: 0)
-            let value = try match.integer(at: 1)
-            if command == "forward" {
-                horizontal += value
-                depth += value * aim
-            } else if command == "up" {
-                aim -= value
-            } else if command == "down" {
-                aim += value
+            guard let value = line.last?.wholeNumberValue else { continue }
+            if line.hasPrefix("f") {
+                submarine.horizontal += value
+            } else if line.hasPrefix("u") {
+                submarine.depth -= value
+            } else if line.hasPrefix("d") {
+                submarine.depth += value
             }
         }
-        return depth * horizontal
+        return submarine.answer
+    }
+
+    /// Part 2 without a parse step.
+    public func part2b(_ input: [String]) -> Int {
+        var submarine = Submarine()
+        for line in input {
+            guard let value = line.last?.wholeNumberValue else { continue }
+            if line.hasPrefix("f") {
+                submarine.horizontal += value
+                submarine.depth += value * submarine.aim
+            } else if line.hasPrefix("u") {
+                submarine.aim -= value
+            } else if line.hasPrefix("d") {
+                submarine.aim += value
+            }
+        }
+        return submarine.answer
+    }
+
+    /// Matches `forward 5`, `up 3` or `down 8`, capturing the command word and the amount.
+    private static let regex = try! RegularExpression(pattern: #"^(forward|up|down) (\d+)$"#)
+
+    /// Part 1 using a regular expression for each line, which also supports multi-digit values.
+    public func part1c(_ input: [String]) throws -> Int {
+        var submarine = Submarine()
+        for line in input {
+            let match = try Self.regex.match(line)
+            let value = try match.integer(at: 1)
+            switch try match.string(at: 0) {
+            case "forward": submarine.horizontal += value
+            case "up": submarine.depth -= value
+            default: submarine.depth += value
+            }
+        }
+        return submarine.answer
+    }
+
+    /// Part 2 using a regular expression for each line.
+    public func part2c(_ input: [String]) throws -> Int {
+        var submarine = Submarine()
+        for line in input {
+            let match = try Self.regex.match(line)
+            let value = try match.integer(at: 1)
+            switch try match.string(at: 0) {
+            case "forward":
+                submarine.horizontal += value
+                submarine.depth += value * submarine.aim
+            case "up": submarine.aim -= value
+            default: submarine.aim += value
+            }
+        }
+        return submarine.answer
     }
 }

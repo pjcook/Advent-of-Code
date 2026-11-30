@@ -1,118 +1,66 @@
-//
-//
-//  File.swift
-//  
-//
-//  Created by PJ on 26/11/2022.
-//
-
-import Foundation
 import StandardLibraries
 
+/// Day 12: Hill Climbing Algorithm.
+///
+/// The input is a height map (`a` lowest to `z` highest) with a start `S` and an end `E`. You
+/// may move to an adjacent square at most one higher than the current one (any amount lower).
+/// Part 1 asks for the fewest steps from `S` to `E`; part 2 for the fewest steps from any
+/// lowest-level (`a`) square to `E`.
+///
+/// Every step costs the same, so a breadth-first search gives the shortest path. Part 2 is
+/// answered with a single search run backwards from `E` (where the climbing rule is reversed),
+/// stopping at the first `a` square found, rather than searching from every `a` square.
 public struct Day12 {
     public init() {}
+
+    /// The height used for `E`, one above `z` (26), so `E` can only be entered from a `z` square.
     public let endItem = 27
-    
+
+    /// Part 1: the fewest steps from `S` to `E`, or -1 if `E` can't be reached.
     public func part1(_ input: [String]) -> Int {
         let grid = parse(input, startItem: 0)
-        let startIndex = grid.items.firstIndex(of: 0)!
-        let endIndex = grid.items.firstIndex(of: endItem)!
-        let start = grid.point(for: startIndex)
-        let end = grid.point(for: endIndex)
+        guard let start = grid.items.firstIndex(of: 0).map(grid.point(for:)),
+              let end = grid.items.firstIndex(of: endItem).map(grid.point(for:)) else { return -1 }
 
-        return calculatePath(from: start, to: end, grid: grid)
+        return BreadthFirstSearch.shortestDistance(
+            from: start,
+            isGoal: { $0 == end },
+            neighbours: { point in
+                point.cardinalNeighbors(max: grid.bottomRight).filter { grid[$0] - grid[point] <= 1 }
+            }
+        ) ?? -1
     }
-    
+
+    /// Part 2: the fewest steps from any square at the lowest height to `E`, or -1 if none can.
+    ///
+    /// Searching from `E` with the climbing rule reversed (each step may go down by at most one)
+    /// finds the nearest `a` square first.
     public func part2(_ input: [String]) -> Int {
         let grid = parse(input, startItem: 1)
-        let endIndex = grid.items.firstIndex(of: endItem)!
-        let end = grid.point(for: endIndex)
-        return calculatePath(from: end, grid: grid)
-    }
-}
+        guard let end = grid.items.firstIndex(of: endItem).map(grid.point(for:)) else { return -1 }
 
-extension Day12 {
-    func calculatePath(from start: Point, to end: Point, grid: Grid<Int>) -> Int {
-        let maxPoint = grid.bottomRight
-        
-        let queue = PriorityQueue<Point>()
-        queue.enqueue(start, priority: 0)
-        var cameFrom = [Point:Point]()
-        var costSoFar = [Point: Int]()
-        costSoFar[start] = 0
-        
-        while !queue.isEmpty {
-            let current = queue.dequeue()!
-            let currentValue = grid[current]
-            if current == end {
-                break
+        return BreadthFirstSearch.shortestDistance(
+            from: end,
+            isGoal: { grid[$0] == 1 },
+            neighbours: { point in
+                point.cardinalNeighbors(max: grid.bottomRight).filter { grid[$0] - grid[point] >= -1 }
             }
-            
-            for next in current.cardinalNeighbors(max: maxPoint) {
-                guard grid[next] - currentValue <= 1 else { continue }
-                let newCost = costSoFar[current, default: 0] + 1
-                if costSoFar[next] == nil || newCost < costSoFar[next, default: 0] {
-                    costSoFar[next] = newCost
-                    queue.enqueue(next, priority: newCost + current.manhattanDistance(to: next))
-                    cameFrom[next] = current
-                }
-            }
-        }
-        
-        return costSoFar[end, default: -1]
+        ) ?? -1
     }
-    
-    func calculatePath(from end: Point, grid: Grid<Int>) -> Int {
-        let maxPoint = grid.bottomRight
-        
-        let queue = PriorityQueue<Point>()
-        queue.enqueue(end, priority: 0)
-        var cameFrom = [Point:Point]()
-        var costSoFar = [Point: Int]()
-        costSoFar[end] = 0
-        var start = end
 
-        while !queue.isEmpty {
-            let current = queue.dequeue()!
-            let currentValue = grid[current]
-            if currentValue == 1 {
-                start = current
-                break
-            }
-            
-            for next in current.cardinalNeighbors(max: maxPoint) {
-                guard grid[next] - currentValue >= -1 else { continue }
-                let newCost = costSoFar[current, default: 0] + 1
-                if costSoFar[next] == nil || newCost < costSoFar[next, default: 0] {
-                    costSoFar[next] = newCost
-                    queue.enqueue(next, priority: newCost + current.manhattanDistance(to: next))
-                    cameFrom[next] = current
-                }
-            }
-        }
-        
-        return costSoFar[start, default: -1]
-    }
-}
-
-extension Day12 {
+    /// Converts the map into heights: `a`-`z` are 1-26, `S` is `startItem` and `E` is `endItem`.
+    ///
+    /// Part 1 uses a `startItem` of 0 to tell `S` apart; for part 2 `S` is an ordinary `a` (1).
     public func parse(_ input: [String], startItem: Int) -> Grid<Int> {
-        var items = [Int]()
-        let alphabet = "abcdefghijklmnopqrstuvwxyz".map({ Character(String($0)) })
-
-        for line in input {
-            line.forEach {
-                if $0 == "S" {
-                    items.append(startItem)
-                } else if $0 == "E" {
-                    items.append(endItem)
-                } else {
-                    items.append(alphabet.firstIndex(of: $0)! + 1)
+        let items = input.flatMap { line in
+            line.map { character -> Int in
+                switch character {
+                case "S": startItem
+                case "E": endItem
+                default: Int(character.asciiValue ?? 97) - 96
                 }
             }
         }
-        
-        let columns = input[0].count
-        return Grid(columns: columns, items: items)
+        return Grid(columns: input.first?.count ?? 0, items: items)
     }
 }

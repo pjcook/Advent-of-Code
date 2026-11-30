@@ -1,129 +1,107 @@
-import Foundation
 import StandardLibraries
 
+/// Day 9: Disk Fragmenter.
+///
+/// The input is a disk map: alternating lengths of file blocks and free space, where files are
+/// numbered by their order. Part 1 compacts the disk by moving single blocks from the end into the
+/// leftmost gaps. Part 2 moves whole files instead, each once, in decreasing ID order, into the
+/// leftmost gap that is big enough. The answer is the checksum: the sum of block position times
+/// file ID.
 public struct Day9 {
     public init() {}
-    
-    enum Option: Equatable {
-        case value(Int)
-        case free
-        
-        func value() -> Int {
-            switch self {
-            case .value(let value):
-                return value
-            case .free:
-                return 0
+
+    /// A file on the disk: its ID, first block and length.
+    private struct File {
+        let id: Int
+        var start: Int
+        let length: Int
+    }
+
+    /// A run of free blocks.
+    private struct Gap {
+        var start: Int
+        var length: Int
+    }
+
+    /// Part 1: the checksum after moving file blocks one at a time into the leftmost free block.
+    ///
+    /// Two indices close in on each other: the left one finds the next free block and the right
+    /// one the last file block, which is moved into it. Free blocks at the end are skipped.
+    public func part1(_ input: String) -> Int {
+        var disk = blocks(of: input)
+        var left = 0
+        var right = disk.count - 1
+
+        while left < right {
+            if disk[left] != nil {
+                left += 1
+            } else if disk[right] == nil {
+                right -= 1
+            } else {
+                disk.swapAt(left, right)
             }
         }
-    }
-    
-    public func part1(_ input: String) -> Int {
-        let input2 = input.map { Int(String($0))! }
-        var (disk, _) = writeDiskContents(input2)
 
-        // compact disk
-        while let freeIndex = disk.firstIndex(of: .free) {
-            let value = disk.removeLast()
-            if value == .free {
+        return disk.enumerated().reduce(0) { $0 + $1.offset * ($1.element ?? 0) }
+    }
+
+    /// Part 2: the checksum after moving whole files into the leftmost gap that fits.
+    ///
+    /// Files are tried once each from the highest ID down. A file only moves to a gap that starts
+    /// before it, and the gap shrinks from its left edge by the file's length. The checksum of a
+    /// file of `n` blocks starting at `s` is `id * (s + (s+1) + ... + (s+n-1))`.
+    public func part2(_ input: String) -> Int {
+        var (files, gaps) = layout(of: input)
+
+        for fileIndex in files.indices.reversed() {
+            let file = files[fileIndex]
+            guard let gapIndex = gaps.firstIndex(where: { $0.length >= file.length && $0.start < file.start }) else {
                 continue
             }
-            disk[freeIndex] = value
-        }
-        
-        // calculate checksum
-        var checksum = 0
-        for i in (0..<disk.count) {
-            checksum += disk[i].value() * i
-        }
-        
-        return checksum
-    }
-    
-    public func part2(_ input: String) -> Int {
-        let input2 = input.map { Int(String($0))! }
-        var (disk, index) = writeDiskContents(input2)
-        
-        // compact disk
-        var highestLookupIndex = disk.count
-        outerloop: for i in (1..<index).reversed() {
-            var nextIndexes = [Int]()
-            for j in (0..<highestLookupIndex).reversed() {
-                if disk[j] == .value(i) {
-                    nextIndexes.append(j)
-                } else if nextIndexes.count > 0 {
-                    highestLookupIndex = j+1
-                    break
-                }
-            }            
-            
-            let itemCount = nextIndexes.count
-            let lowestIndexPosition = nextIndexes.sorted().first!
 
-            // find contiguous block of free space large enough
-            var startIndex = -1
-            guard let lowestFreeSpaceIndex = disk.firstIndex(of: .free), lowestFreeSpaceIndex < lowestIndexPosition else { break outerloop }
-            for j in (lowestFreeSpaceIndex..<lowestIndexPosition) {
-                if disk[j] == .free {
-                    if startIndex == -1 {
-                        startIndex = j
-                    }
-                    if j - startIndex + 1 == itemCount {                        
-                        for k in (startIndex..<startIndex+itemCount) {
-                            disk[k] = .value(i)
-                        }
-                        
-                        for k in nextIndexes {
-                            disk[k] = .free
-                        }
-                        
-                        continue outerloop
-                    }
-                } else {
-                    startIndex = -1
-                }
-            }
+            files[fileIndex].start = gaps[gapIndex].start
+            gaps[gapIndex].start += file.length
+            gaps[gapIndex].length -= file.length
         }
-        
-        // calculate checksum
-        var checksum = 0
-        for i in (0..<disk.count) {
-            checksum += disk[i].value() * i
-        }
-        
-        return checksum
-    }
-}
 
-extension Day9 {
-    func writeDiskContents(_ input: [Int]) -> ([Option], Int) {
-        var disk = [Option]()
-        var index = 0
+        return files.reduce(0) { total, file in
+            let positionSum = file.length * (2 * file.start + file.length - 1) / 2
+            return total + file.id * positionSum
+        }
+    }
+
+    /// The digits of the disk map.
+    private func digits(of input: String) -> [Int] {
+        input.compactMap(\.wholeNumberValue)
+    }
+
+    /// The disk as one entry per block: the file ID, or `nil` for free space.
+    private func blocks(of input: String) -> [Int?] {
+        var disk = [Int?]()
+
+        for (index, length) in digits(of: input).enumerated() {
+            let id: Int? = index.isMultiple(of: 2) ? index / 2 : nil
+            disk.append(contentsOf: repeatElement(id, count: length))
+        }
+
+        return disk
+    }
+
+    /// The files and the gaps between them, in disk order.
+    private func layout(of input: String) -> ([File], [Gap]) {
+        var files = [File]()
+        var gaps = [Gap]()
         var position = 0
-        
-        // write disk contents
-        while position < input.count {
-            let value = input[position]
-            position += 1
-            
-            for _ in (0..<value) {
-                disk.append(.value(index))
+
+        for (index, length) in digits(of: input).enumerated() {
+            if index.isMultiple(of: 2) {
+                files.append(File(id: index / 2, start: position, length: length))
+            } else if length > 0 {
+                gaps.append(Gap(start: position, length: length))
             }
-            
-            index += 1
-            
-            if position >= input.count {
-                break
-            }
-            
-            let value2 = input[position]
-            position += 1
-            
-            for _ in (0..<value2) {
-                disk.append(.free)
-            }
+            position += length
         }
-        
-        return (disk, index)
+
+        return (files, gaps)
     }
 }

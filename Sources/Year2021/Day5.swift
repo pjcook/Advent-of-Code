@@ -1,99 +1,75 @@
-import Foundation
 import StandardLibraries
 
+/// Day 5: Hydrothermal Venture.
+///
+/// The input is a list of vent lines such as `0,9 -> 5,9`. Part 1 considers only horizontal and
+/// vertical lines, part 2 adds 45 degree diagonals. The answer is how many points are covered by at
+/// least two lines.
+///
+/// Two equivalent implementations are provided: `process` counts overlaps in a `Grid`, and
+/// `process2` counts them in a dictionary keyed by point.
 public struct Day5 {
     public init() {}
-    
+
+    /// Counts the points covered by at least two lines, using a grid of counters.
+    ///
+    /// The grid is sized from the largest coordinates, and each line adds one to every cell it
+    /// passes through.
     public func process(_ input: [String], includeDiagonals: Bool = false) -> Int {
-        let data = parse(input)
-        let maxX = data.reduce(0) { max($0, $1.0.x, $1.1.x) }
-        let maxY = data.reduce(0) { max($0, $1.0.y, $1.1.y) }
-        var grid = Grid<Int>(columns: maxX, items: Array(repeating: 0, count: maxX + maxY * maxX))
-        
-        for item in data {
-            if item.0.x == item.1.x {
-                mapY(&grid, item)
-            } else if item.0.y == item.1.y {
-                mapX(&grid, item)
-            } else if includeDiagonals {
-                mapXY(&grid, item)
+        let lines = parse(input)
+        let maxX = lines.reduce(0) { max($0, $1.0.x, $1.1.x) }
+        let maxY = lines.reduce(0) { max($0, $1.0.y, $1.1.y) }
+
+        // Coordinates run from 0 to the maximum inclusive, so each row needs `maxX + 1` cells.
+        let columns = maxX + 1
+        var grid = Grid<Int>(columns: columns, items: Array(repeating: 0, count: columns * (maxY + 1)))
+
+        for line in lines {
+            for point in points(on: line, includeDiagonals: includeDiagonals) {
+                grid[point] += 1
             }
         }
 
-        return grid.items.reduce(0, { $0 + ($1 > 1 ? 1 : 0) })
+        return grid.items.count { $0 > 1 }
     }
-    
-    public func mapX(_ grid: inout Grid<Int>, _ input: (Point,Point)) {
-        let y = input.0.y
-        for x in (min(input.0.x, input.1.x)...max(input.0.x, input.1.x)) {
-            grid[x,y] = grid[x,y] + 1
-        }
-    }
-    
-    public func mapY(_ grid: inout Grid<Int>, _ input: (Point,Point)) {
-        let x = input.0.x
-        for y in (min(input.0.y, input.1.y)...max(input.0.y, input.1.y)) {
-            grid[x,y] = grid[x,y] + 1
-        }
-    }
-    
-    public func mapXY(_ grid: inout Grid<Int>, _ input: (Point,Point)) {
-        for i in (0...max(input.0.x, input.1.x)-min(input.0.x, input.1.x)) {
-            let x = input.0.x < input.1.x ? input.0.x + i : input.0.x - i
-            let y = input.0.y < input.1.y ? input.0.y + i : input.0.y - i
-            grid[x,y] = grid[x,y] + 1
-        }
-    }
-    
-    public func parse(_ input: [String]) -> [(Point,Point)] {
-        var data = [(Point,Point)]()
-        for line in input {
-            let a = line.components(separatedBy: " -> ")
-            let p1 = a[0].components(separatedBy: ",")
-            let p2 = a[1].components(separatedBy: ",")
-            data.append(
-                (
-                    Point(Int(p1[0])!,Int(p1[1])!),
-                    Point(Int(p2[0])!,Int(p2[1])!)
-                )
-            )
-        }
-        return data
-    }
-    
+
+    /// Counts the points covered by at least two lines, using a dictionary of counters.
+    ///
+    /// This needs no knowledge of the size of the area.
     public func process2(_ input: [String], includeDiagonals: Bool = false) -> Int {
-        return parse2(input, includeDiagonals: includeDiagonals).filter({ $0.value > 1 }).count
-    }
-    
-    public func parse2(_ input: [String], includeDiagonals: Bool = false) -> [(Point):Int] {
-        var data = [Point:Int]()
-        for line in input {
-            let a = line.components(separatedBy: " -> ")
-            let p1 = a[0].components(separatedBy: ",")
-            let p2 = a[1].components(separatedBy: ",")
-            let start = Point(Int(p1[0])!,Int(p1[1])!)
-            let end = Point(Int(p2[0])!,Int(p2[1])!)
-            
-            let m = end - start
-            if m.y == 0 {                   // horizontal line
-                for x in (min(start.x, end.x)...max(start.x, end.x)) {
-                    let point = Point(x, start.y)
-                    data[point] = data[point, default: 0] + 1
-                }
-            } else if m.x == 0 {            // vertical line
-                for y in (min(start.y, end.y)...max(start.y, end.y)) {
-                    let point = Point(start.x, y)
-                    data[point] = data[point, default: 0] + 1
-                }
-            } else if includeDiagonals {    // diagonal
-                for i in (0...max(start.x, end.x)-min(start.x, end.x)) {
-                    let x = start.x < end.x ? start.x + i : start.x - i
-                    let y = start.y < end.y ? start.y + i : start.y - i
-                    let point = Point(x, y)
-                    data[point] = data[point, default: 0] + 1
-                }
+        var counts = [Point: Int]()
+
+        for line in parse(input) {
+            for point in points(on: line, includeDiagonals: includeDiagonals) {
+                counts[point, default: 0] += 1
             }
         }
-        return data
+
+        return counts.values.count { $0 > 1 }
+    }
+
+    /// The points covered by a line, from one end to the other inclusive.
+    ///
+    /// Valid lines are horizontal, vertical or exactly diagonal, so every step moves by the sign
+    /// of the difference in each axis (-1, 0 or 1) and takes as many steps as the larger of the
+    /// two differences. Diagonal lines are skipped unless `includeDiagonals` is set.
+    private func points(on line: (Point, Point), includeDiagonals: Bool) -> [Point] {
+        let (start, end) = line
+        let difference = end - start
+        let isDiagonal = difference.x != 0 && difference.y != 0
+        if isDiagonal && !includeDiagonals { return [] }
+
+        let step = Point(difference.x.signum(), difference.y.signum())
+        let length = max(abs(difference.x), abs(difference.y))
+        return (0...length).map { start + step * $0 }
+    }
+
+    /// Parses lines such as `0,9 -> 5,9` into their start and end points.
+    public func parse(_ input: [String]) -> [(Point, Point)] {
+        input.compactMap { line in
+            let numbers = line.split { !$0.isNumber }.compactMap { Int($0) }
+            guard numbers.count == 4 else { return nil }
+            return (Point(numbers[0], numbers[1]), Point(numbers[2], numbers[3]))
+        }
     }
 }

@@ -1,170 +1,79 @@
-import Foundation
 import StandardLibraries
 
+/// Day 4: Ceres Search.
+///
+/// The input is a word-search grid. Part 1 counts every occurrence of `XMAS` in any of the eight
+/// directions: each `X` is a possible start, and from it we read the next three cells along each
+/// direction. Part 2 counts X-shaped crosses of `MAS`, found by treating each `A` as the centre
+/// and reading the two diagonals through it.
 public struct Day4 {
     public init() {}
-    
+
+    /// The eight (dx, dy) steps: horizontal, vertical and diagonal, in both senses.
+    private static let directions: [(dx: Int, dy: Int)] = [
+        (-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1),
+    ]
+
+    /// Part 1: the number of times `XMAS` appears in the grid.
     public func part1(_ input: [String]) -> Int {
-        var results = 0
         let grid = Grid<String>(input)
-        func checkValue(_ value: String) {
-            if value == "MAS" {
-                results += 1
+        var results = 0
+
+        for x in 0..<grid.columns {
+            for y in 0..<grid.rows where grid[x, y] == "X" {
+                results += Self.directions.count { reads("MAS", in: grid, x: x, y: y, dx: $0.dx, dy: $0.dy) }
             }
         }
-        
-        for x in (0..<grid.columns) {
-            for y in (0..<grid.rows) {
-                guard grid[x,y] == "X" else { continue }
-                // checkHorizontal
-                if x-3 >= 0 {
-                    let value = grid[x-1, y] + grid[x-2, y] + grid[x-3, y]
-                    checkValue(value)
-                }
-                
-                if x+3 < grid.columns {
-                    let value = grid[x+1, y] + grid[x+2, y] + grid[x+3, y]
-                    checkValue(value)
-                }
-                
-                // checkVertical
-                if y-3 >= 0 {
-                    let value = grid[x, y-1] + grid[x, y-2] + grid[x, y-3]
-                    checkValue(value)
-                }
-                
-                if y+3 < grid.rows {
-                    let value = grid[x, y+1] + grid[x, y+2] + grid[x, y+3]
-                    checkValue(value)
-                }
-                
-                // checkDiagonal
-                if x-3 >= 0, y-3 >= 0 {
-                    let value = grid[x-1, y-1] + grid[x-2, y-2] + grid[x-3, y-3]
-                    checkValue(value)
-                }
-                
-                if x-3 >= 0, y+3 < grid.rows {
-                    let value = grid[x-1, y+1] + grid[x-2, y+2] + grid[x-3, y+3]
-                    checkValue(value)
-                }
-                
-                if x+3 < grid.columns, y-3 >= 0 {
-                    let value = grid[x+1, y-1] + grid[x+2, y-2] + grid[x+3, y-3]
-                    checkValue(value)
-                }
-                
-                if x+3 < grid.columns, y+3 < grid.rows {
-                    let value = grid[x+1, y+1] + grid[x+2, y+2] + grid[x+3, y+3]
-                    checkValue(value)
-                }
-            }
-        }
-        
+
         return results
     }
-    
+
+    /// Part 2: the number of X-shaped crosses where both diagonals spell `MAS` (forwards or backwards).
+    ///
+    /// Both diagonals must read `MAS` or `SAM`, so we only need the centre `A` and the four
+    /// corners. Cells on the border can never be a centre.
     public func part2(_ input: [String]) -> Int {
-        var results = 0
         let grid = Grid<String>(input)
+        guard grid.columns > 2, grid.rows > 2 else { return 0 }
         let options = ["MAS", "SAM"]
-        for x in (1..<grid.columns-1) {
-            for y in (1..<grid.rows-1) {
-                guard grid[x, y] == "A" else { continue }
-                
-                let value1 = grid[x-1, y-1] + "A" + grid[x+1, y+1]
-                let value2 = grid[x+1, y-1] + "A" + grid[x-1, y+1]
-                if options.contains(value1), options.contains(value2) {
+        var results = 0
+
+        for x in 1..<grid.columns - 1 {
+            for y in 1..<grid.rows - 1 where grid[x, y] == "A" {
+                let diagonal1 = grid[x - 1, y - 1] + "A" + grid[x + 1, y + 1]
+                let diagonal2 = grid[x + 1, y - 1] + "A" + grid[x - 1, y + 1]
+                if options.contains(diagonal1), options.contains(diagonal2) {
                     results += 1
                 }
             }
         }
-        
+
         return results
     }
-    
+
+    /// Part 1 again, finding the `X`s through the grid's flat item list and stepping with `Point`s.
     public func chrisPart1(_ input: [String]) -> Int {
         let grid = Grid<String>(input)
-        var positions = [Point]()
-        for i in (0..<grid.items.count) {
-            if grid.items[i] == "X" {
-                positions.append(grid.point(for: i))
-            }
+        let starts = grid.items.indices
+            .filter { grid.items[$0] == "X" }
+            .map { grid.point(for: $0) }
+
+        return starts.reduce(0) { total, start in
+            total + Self.directions.count { reads("MAS", in: grid, x: start.x, y: start.y, dx: $0.dx, dy: $0.dy) }
         }
-                
-        return positions.map { position in
-            var total = 0
-            let x = position.x
-            let y = position.y
-            
-            // checkHorizontal
-            if x-3 >= 0 {
-                let value = grid[position + Point(-1,0)] + grid[position + Point(-2,0)] + grid[position + Point(-3,0)]
-                if value == "MAS" {
-//                    print(x, y, "west")
-                    total += 1
-                }
-            }
-            
-            if x+3 < grid.columns {
-                let value = grid[position + Point(1,0)] + grid[position + Point(2,0)] + grid[position + Point(3,0)]
-                if value == "MAS" {
-//                    print(x, y, "east")
-                    total += 1
-                }
-            }
-            
-            // checkVertical
-            if y-3 >= 0 {
-                let value = grid[position + Point(0,-1)] + grid[position + Point(0,-2)] + grid[position + Point(0,-3)]
-                if value == "MAS" {
-//                    print(x, y, "north")
-                    total += 1
-                }
-            }
-            
-            if y+3 < grid.rows {
-                let value = grid[position + Point(0,1)] + grid[position + Point(0,2)] + grid[position + Point(0,3)]
-                if value == "MAS" {
-//                    print(x, y, "south")
-                    total += 1
-                }
-            }
-            
-            // checkDiagonal
-            if x-3 >= 0, y-3 >= 0 {
-                let value = grid[position + Point(-1,-1)] + grid[position + Point(-2,-2)] + grid[position + Point(-3,-3)]
-                if value == "MAS" {
-//                    print(x, y, "north west")
-                    total += 1
-                }
-            }
-            
-            if x-3 >= 0, y+3 < grid.rows {
-                let value = grid[position + Point(-1,1)] + grid[position + Point(-2,2)] + grid[position + Point(-3,3)]
-                if value == "MAS" {
-//                    print(x, y, "south west")
-                    total += 1
-                }
-            }
-            
-            if x+3 < grid.columns, y-3 >= 0 {
-                let value = grid[position + Point(1,-1)] + grid[position + Point(2,-2)] + grid[position + Point(3,-3)]
-                if value == "MAS" {
-//                    print(x, y, "north east")
-                    total += 1
-                }
-            }
-            
-            if x+3 < grid.columns, y+3 < grid.rows {
-                let value = grid[position + Point(1,1)] + grid[position + Point(2,2)] + grid[position + Point(3,3)]
-                if value == "MAS" {
-//                    print(x, y, "south east")
-                    total += 1
-                }
-            }
-            return total
-        }
-        .reduce(0, +)
+    }
+
+    /// Whether the three cells after `(x, y)` in the direction `(dx, dy)` spell `word`.
+    ///
+    /// The last cell is checked against the grid bounds first, so the cells in between are safe
+    /// to read.
+    private func reads(_ word: String, in grid: Grid<String>, x: Int, y: Int, dx: Int, dy: Int) -> Bool {
+        let length = word.count
+        let endX = x + dx * length
+        let endY = y + dy * length
+        guard (0..<grid.columns).contains(endX), (0..<grid.rows).contains(endY) else { return false }
+
+        let letters = (1...length).map { grid[x + dx * $0, y + dy * $0] }
+        return letters.joined() == word
     }
 }

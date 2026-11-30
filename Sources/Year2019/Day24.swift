@@ -1,84 +1,71 @@
-//
-//  Day24.swift
-//  Year2019
-//
-//  Created by PJ COOK on 01/01/2020.
-//  Copyright © 2020 Software101. All rights reserved.
-//
+/// Day 24: Planet of Discord.
+///
+/// Bugs live on a 5x5 grid and change every minute based on how many bugs are in the four tiles
+/// next to them: a bug survives only if exactly one neighbour has a bug, and an empty tile
+/// becomes infested if one or two neighbours have a bug. In part 1 the grid is flat; in part 2
+/// the centre tile hides a smaller copy of the grid and the whole thing recurses (see `BugGrid`).
+///
+/// Each 5x5 grid is stored as a 25-bit number, one bit per tile with bit `y * 5 + x` for the tile
+/// at column `x` and row `y`. This number is also exactly the "biodiversity rating" the puzzle
+/// asks for, which is why part 1 needs no conversion.
 
-import Foundation
-import StandardLibraries
+/// The puzzle input for the eris scan:
+/// ```
+/// .###.
+/// ##...
+/// ...##
+/// .#.#.
+/// #.#.#
+/// ```
+private let puzzleScan = [".###.", "##...", "...##", ".#.#.", "#.#.#"]
 
-/*
-.###.
-##...
-...##
-.#.#.
-#.#.#
- */
-
-public struct Info {
-    public let alive: Bool
-    public let value: Int
+/// Whether the tile at column `x`, row `y` has a bug. Positions off the grid are empty.
+func hasBug(_ grid: UInt32, x: Int, y: Int) -> Bool {
+    guard (0..<5).contains(x), (0..<5).contains(y) else { return false }
+    return grid & (1 << UInt32(y * 5 + x)) != 0
 }
 
-public var data = [Point:Info]()
+/// The rule for a single tile: a bug survives with exactly one neighbouring bug; an empty tile
+/// is infested by one or two.
+func bugSurvives(isBug: Bool, neighbours: Int) -> Bool {
+    isBug ? neighbours == 1 : (1...2).contains(neighbours)
+}
+
+/// Converts five rows of `#` and `.` into a 25-bit grid.
+func bugGrid(from rows: [String]) -> UInt32 {
+    var grid: UInt32 = 0
+    for (y, row) in rows.enumerated() {
+        for (x, tile) in row.enumerated() where tile == "#" {
+            grid |= 1 << UInt32(y * 5 + x)
+        }
+    }
+    return grid
+}
+
+/// Part 1: the biodiversity rating of the first layout to appear twice.
+///
+/// Simulates minute by minute on the flat grid, remembering every layout seen. The rules are
+/// deterministic, so the first repeat means the cycle has been found, and the layout that repeats
+/// is the answer. Because layouts are bit-packed, the number itself is the rating.
 public func day24Part1() -> Int {
-    var results = [Int:Bool]()
+    var grid = bugGrid(from: puzzleScan)
+    var seen = Set<UInt32>()
 
-    data = [
-        Point(x:0,y:0):Info(alive: false, value: 1), Point(x:1,y:0):Info(alive: true, value: 2), Point(x:2,y:0):Info(alive: true, value: 4), Point(x:3,y:0):Info(alive: true, value: 8), Point(x:4,y:0):Info(alive: false, value: 16),
-        Point(x:0,y:1):Info(alive: true, value: 32), Point(x:1,y:1):Info(alive: true, value: 64), Point(x:2,y:1):Info(alive: false, value: 128), Point(x:3,y:1):Info(alive: false, value: 256), Point(x:4,y:1):Info(alive: false, value: 512),
-        Point(x:0,y:2):Info(alive: false, value: 1024), Point(x:1,y:2):Info(alive: false, value: 2048), Point(x:2,y:2):Info(alive: false, value: 4096), Point(x:3,y:2):Info(alive: true, value: 8192), Point(x:4,y:2):Info(alive: true, value: 16384),
-        Point(x:0,y:3):Info(alive: false, value: 32768), Point(x:1,y:3):Info(alive: true, value: 65536), Point(x:2,y:3):Info(alive: false, value: 131072), Point(x:3,y:3):Info(alive: true, value: 262144), Point(x:4,y:3):Info(alive: false, value: 524288),
-        Point(x:0,y:4):Info(alive: true, value: 1048576), Point(x:1,y:4):Info(alive: false, value: 2097152), Point(x:2,y:4):Info(alive: true, value: 4194304), Point(x:3,y:4):Info(alive: false, value: 8388608), Point(x:4,y:4):Info(alive: true, value: 16777216),
-    ]
-    
-    var result = 0
-    var found = false
-    repeat {
-        updateData()
-        result = calculateResult()
-        found = results[result, default: false]
-        results[result] = true
-    } while !found
-    
-    return result
-}
-
-public func snapshotValue(_ point: Point) -> Bool {
-    guard let info = data[point] else { return false }
-    return info.alive
-}
-
-public func isAlive(_ point: Point, _ info: Info) -> Bool {
-    var count = 0
-    count += snapshotValue(point + Direction.up.point) ? 1 : 0
-    count += snapshotValue(point + Direction.right.point) ? 1 : 0
-    count += snapshotValue(point + Direction.down.point) ? 1 : 0
-    count += snapshotValue(point + Direction.left.point) ? 1 : 0
-    switch info.alive {
-        case true:
-        return count == 1
-        case false:
-        return [1,2].contains(count)
+    while seen.insert(grid).inserted {
+        var next: UInt32 = 0
+        for y in 0..<5 {
+            for x in 0..<5 {
+                let neighbours = [(0, -1), (1, 0), (0, 1), (-1, 0)].count { hasBug(grid, x: x + $0.0, y: y + $0.1) }
+                if bugSurvives(isBug: hasBug(grid, x: x, y: y), neighbours: neighbours) {
+                    next |= 1 << UInt32(y * 5 + x)
+                }
+            }
+        }
+        grid = next
     }
+
+    return Int(grid)
 }
 
-public func updateData() {
-    var newData = [Point:Info]()
-    _ = data.map {
-        let info = Info(alive: isAlive($0.key, $0.value), value: $0.value.value)
-        newData[$0.key] = info
-    }
-    data = newData
-}
-
-public func calculateResult() -> Int {
-    return data.reduce(0) { $0 + (
-        $1.value.alive ? $1.value.value : 0
-        ) }
-}
-
-// 22372462 - default result
-// 28717468 - part 1
+/// The puzzle input as rows, shared with part 2.
+func puzzleBugRows() -> [String] { puzzleScan }

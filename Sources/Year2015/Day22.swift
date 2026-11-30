@@ -1,173 +1,18 @@
-import Foundation
 import StandardLibraries
 
+/// Day 22: Wizard Simulator 20XX.
+///
+/// A wizard fights a boss in turns, casting one spell per turn. Spells cost mana, and some leave
+/// an effect that lasts several turns. The puzzle asks for the least mana that can still win.
+///
+/// The fight has too many possible spell sequences to try blindly, so it is searched with
+/// Dijkstra's algorithm: a priority queue always continues the fight that has spent the least
+/// mana so far, which means the first win found is the cheapest.
 public struct Day22 {
     public init() {}
-        
-    enum GameElements {
-            static let magicMissileCost = 53
-            static let magicMissileDamage = 4
-            static let drainCost = 73
-            static let drainDamage = 2
-            static let drainHeal = 2
-            static let shieldCost = 113
-            static let shieldTimer = 6
-            static let shieldArmor  = 7
-            static let poisonCost = 173
-            static let poisonTimer = 6
-            static let poisonDamage = 3
-            static let rechargeCost = 229
-            static let rechargeTimer = 5
-            static let rechargeMana = 101
-    }
-    
-    public struct GameState: Hashable {
-        public var bossHitPoints = 55
-        public let bossDamage = 8
-        public var playerHitPoints = 50
-        public var playerMana = 500
-        public var shieldTimer = 0
-        public var poisonTimer = 0
-        public var rechargeTimer = 0
-        public var manaSpent = 0
-        
-        public init() {}
-        
-        public init(copying state: GameState) {
-            self.bossHitPoints = state.bossHitPoints
-            self.playerHitPoints = state.playerHitPoints
-            self.playerMana = state.playerMana
-            self.shieldTimer = state.shieldTimer
-            self.poisonTimer = state.poisonTimer
-            self.rechargeTimer = state.rechargeTimer
-            self.manaSpent = state.manaSpent
-        }
-        
-        public func copy() -> GameState {
-            GameState(copying: self)
-        }
-    }
-    
-    public func part1b() -> Int {
-        let queue = PriorityQueue<GameState>()
-        var seen = Set<GameState>()
-        queue.enqueue(GameState(), priority: 0)
-        var minManaSpent = Int.max
-        var i = 0
-        while var state = queue.dequeue() {
-            guard !seen.contains(state) else { continue }
-            seen.insert(state)
-            i += 1
-            if i % 100000 == 0 { print(i, minManaSpent, queue.queuedItems.count) }
-            guard state.manaSpent < minManaSpent else { continue }
-            if applyEffects(&state, &minManaSpent) {
-                castMagicMissile(state, minManaSpent: &minManaSpent, queue: queue)
-                castDrain(state, minManaSpent: &minManaSpent, queue: queue)
-                castShield(state, minManaSpent: &minManaSpent, queue: queue)
-                castPoison(state, minManaSpent: &minManaSpent, queue: queue)
-                castRecharge(state, minManaSpent: &minManaSpent, queue: queue)
-            }
-        }
-        
-        return minManaSpent
-    }
-    
-    func gameOver(_ state: GameState, _ minManaSpent: inout Int) -> Bool {
-        let died = state.playerHitPoints < 1
-        let killed = state.bossHitPoints < 1
-        if killed && !died && state.manaSpent < minManaSpent {
-            minManaSpent = state.manaSpent
-            print("smaller", minManaSpent)
-        }
-        return died || killed
-    }
-    
-    func applyEffects(_ state: inout GameState, _ minManaSpent: inout Int) -> Bool {
-        if state.poisonTimer > 0 {
-            state.poisonTimer -= 1
-            state.bossHitPoints -= GameElements.poisonDamage
-            if gameOver(state, &minManaSpent) {
-                return false
-            }
-        }
-        if state.shieldTimer > 0 {
-            state.shieldTimer -= 1
-        }
-        if state.rechargeTimer > 0 {
-            state.rechargeTimer -= 1
-            state.playerMana += GameElements.rechargeMana
-        }
-        return true
-    }
-    
-    func castMagicMissile(_ state: GameState, minManaSpent: inout Int, queue: PriorityQueue<GameState>) {
-        if state.playerMana > GameElements.magicMissileCost {
-            var nextState = state.copy()
-            nextState.manaSpent += GameElements.magicMissileCost
-            nextState.playerMana -= GameElements.magicMissileCost
-            nextState.bossHitPoints -= GameElements.magicMissileDamage
-            bossTurn(&nextState, minManaSpent: &minManaSpent, queue: queue)
-        }
-    }
-    
-    func castDrain(_ state: GameState, minManaSpent: inout Int, queue: PriorityQueue<GameState>) {
-        if state.playerMana > GameElements.drainCost {
-            var nextState = state.copy()
-            nextState.manaSpent += GameElements.drainCost
-            nextState.playerMana -= GameElements.drainCost
-            nextState.bossHitPoints -= GameElements.drainDamage
-            nextState.playerHitPoints += GameElements.drainHeal
-            bossTurn(&nextState, minManaSpent: &minManaSpent, queue: queue)
-        }
-    }
-    
-    func castShield(_ state: GameState, minManaSpent: inout Int, queue: PriorityQueue<GameState>) {
-        if state.playerMana > GameElements.shieldCost, state.shieldTimer == 0 {
-            var nextState = state.copy()
-            nextState.manaSpent += GameElements.shieldCost
-            nextState.playerMana -= GameElements.shieldCost
-            nextState.shieldTimer += GameElements.shieldTimer
-            if !gameOver(nextState, &minManaSpent) {
-                bossTurn(&nextState, minManaSpent: &minManaSpent, queue: queue)
-            }
-        }
-    }
-    
-    func castPoison(_ state: GameState, minManaSpent: inout Int, queue: PriorityQueue<GameState>) {
-        if state.playerMana > GameElements.poisonCost, state.poisonTimer == 0 {
-            var nextState = state.copy()
-            nextState.manaSpent += GameElements.poisonCost
-            nextState.playerMana -= GameElements.poisonCost
-            nextState.poisonTimer += GameElements.poisonTimer
-            if !gameOver(nextState, &minManaSpent) {
-                bossTurn(&nextState, minManaSpent: &minManaSpent, queue: queue)
-            }
-        }
-    }
-    
-    func castRecharge(_ state: GameState, minManaSpent: inout Int, queue: PriorityQueue<GameState>) {
-        if state.playerMana > GameElements.rechargeCost, state.rechargeTimer == 0 {
-            var nextState = state.copy()
-            nextState.manaSpent += GameElements.rechargeCost
-            nextState.playerMana -= GameElements.rechargeCost
-            nextState.rechargeTimer += GameElements.rechargeTimer
-            if !gameOver(nextState, &minManaSpent) {
-                bossTurn(&nextState, minManaSpent: &minManaSpent, queue: queue)
-            }
-        }
-    }
-    
-    func bossTurn(_ state: inout GameState, minManaSpent: inout Int, queue: PriorityQueue<GameState>) {
-        if applyEffects(&state, &minManaSpent) {
-            let armor = state.shieldTimer > 0 ? GameElements.shieldArmor : 0
-            let damage = max(1, state.bossDamage - armor)
-            state.playerHitPoints -= damage
-            if !gameOver(state, &minManaSpent) {
-                queue.enqueue(state, priority: state.manaSpent)
-            }
-        }
-    }
-    
+
+    /// A spell. Spells with a `duration` of zero take effect instantly; others become an effect
+    /// that applies at the start of each of the next `duration` turns.
     public struct MagicItem: Hashable {
         public let name: String
         public let cost: Int
@@ -176,7 +21,7 @@ public struct Day22 {
         public let healing: Int
         public let duration: Int
         public let mana: Int
-        
+
         public static let magicMissile = MagicItem(name: "Magic missile", cost: 53, damage: 4, armor: 0, healing: 0, duration: 0, mana: 0)
         public static let drain = MagicItem(name: "Drain", cost: 73, damage: 2, armor: 0, healing: 2, duration: 0, mana: 0)
         public static let shield = MagicItem(name: "Shield", cost: 113, damage: 0, armor: 7, healing: 0, duration: 6, mana: 0)
@@ -185,17 +30,20 @@ public struct Day22 {
         public static let allSpells = Set([magicMissile, drain, shield, poison, recharge])
     }
 
+    /// The player or the boss, including any spell effects currently active on them.
     public struct Character: Hashable {
         public let name: String
         public var hitPoints: Int
         public var damage: Int
         public var armor: Int
         public var mana: Int
+        /// Effects currently running, mapped to the number of turns they have left.
         public var activeSpells = [MagicItem: Int]()
         public var isAlive: Bool { hitPoints > 0 }
         public var isDead: Bool { !isAlive }
+        /// The spells cast so far, handy when debugging a winning sequence.
         public var history: [MagicItem] = []
-        
+
         public init(name: String, hitPoints: Int, damage: Int, armor: Int, mana: Int, activeSpells: [MagicItem: Int] = [:], history: [MagicItem] = []) {
             self.name = name
             self.hitPoints = hitPoints
@@ -205,8 +53,16 @@ public struct Day22 {
             self.activeSpells = activeSpells
             self.history = history
         }
-        
-        @discardableResult public mutating func cast(spell: MagicItem, target: inout Character) -> Bool {
+
+        /// Casts `spell` at `target`, paying its mana cost.
+        ///
+        /// Instant spells hurt the target and heal the caster immediately. Lasting spells are
+        /// recorded as an active effect (and raise armor straight away). A spell can't be cast
+        /// if the wizard can't afford it or if the same effect is already running.
+        ///
+        /// - Returns: `true` if the spell was cast.
+        @discardableResult
+        public mutating func cast(spell: MagicItem, target: inout Character) -> Bool {
             guard mana >= spell.cost && !activeSpells.keys.contains(spell) else { return false }
             history.append(spell)
             mana -= spell.cost
@@ -219,72 +75,77 @@ public struct Day22 {
             }
             return true
         }
-        
+
+        /// Hard mode: the player loses one hit point at the start of their turn.
         public mutating func turnHardMode() {
             hitPoints -= 1
         }
-        
+
+        /// Applies every active effect for one turn, counting each down and removing it (and its
+        /// armor bonus) once it has run out.
         public mutating func takeTurn(target: inout Character) {
             for (spell, remainingTurns) in activeSpells {
                 hitPoints += spell.healing
                 mana += spell.mana
                 target.hitPoints -= spell.damage
-                if remainingTurns-1 == 0 {
+                if remainingTurns == 1 {
                     activeSpells.removeValue(forKey: spell)
                     armor -= spell.armor
                 } else {
-                    activeSpells[spell] = remainingTurns-1
+                    activeSpells[spell] = remainingTurns - 1
                 }
             }
         }
-        
+
+        /// A melee attack: the attacker's damage minus the target's armor, but never less than zero.
         public func attack(target: inout Character) {
-            let damage = damage - target.armor
-            target.hitPoints -= max(0, damage)
+            target.hitPoints -= max(0, damage - target.armor)
         }
 
-        public func clone() -> Character {
-            Character(name: name, hitPoints: hitPoints, damage: damage, armor: armor, mana: mana, activeSpells: activeSpells, history: history)
-        }
-        
+        public func clone() -> Character { self }
+
+        /// The spells that can be cast right now: affordable and not already in effect.
         public func possibleSpellOptions(for spells: Set<MagicItem> = MagicItem.allSpells) -> Set<MagicItem> {
-            spells.subtracting(Set(activeSpells.keys)).filter {
-                $0.cost <= mana
-            }
+            spells.subtracting(activeSpells.keys).filter { $0.cost <= mana }
         }
     }
-    
-    struct Match: Hashable {
+
+    /// A snapshot of the fight, used both as a search node and to avoid re-exploring duplicates.
+    private struct Match: Hashable {
         let player: Character
         let boss: Character
         let costSoFar: Int
     }
-    
+
+    /// The least mana the player can spend and still win.
+    ///
+    /// Each queue entry is a fight at the start of the player's turn. For each affordable spell, the
+    /// whole round is played: the player's turn, then the boss's (effects apply at the start of
+    /// both). A winning round gives a candidate cost; a surviving round goes back in the queue.
+    /// Fights that have already spent at least as much as the best win so far are discarded, so
+    /// the search ends with the true minimum however the spells happen to be ordered.
+    ///
+    /// - Parameter isPart2: Plays on hard mode, where the player loses a hit point each turn.
     public func part1(player: Character, boss: Character, isPart2: Bool = false) -> Int {
         var seen = Set<Match>()
         var minCost = Int.max
         let queue = PriorityQueue<Match>()
         queue.enqueue(Match(player: player, boss: boss, costSoFar: 0), priority: 0)
-        
+
         while let match = queue.dequeue() {
-            if seen.contains(match) {
-                continue
-            }
-            seen.insert(match)
-            guard match.costSoFar < minCost else { continue }
-            var p = match.player.clone()
+            guard seen.insert(match).inserted, match.costSoFar < minCost else { continue }
+
+            var p = match.player
             if isPart2 {
                 p.turnHardMode()
-                if match.player.isDead {
-                    continue
-                }
+                if p.isDead { continue }
             }
-            var b = match.boss.clone()
+            var b = match.boss
             p.takeTurn(target: &b)
 
             for spell in p.possibleSpellOptions() {
-                var p2 = p.clone()
-                var b2 = b.clone()
+                var p2 = p
+                var b2 = b
                 var cost = match.costSoFar
                 if p2.cast(spell: spell, target: &b2) {
                     cost += spell.cost
@@ -293,102 +154,36 @@ public struct Day22 {
                 if b2.isAlive {
                     b2.attack(target: &p2)
                 }
-                
+
                 if p2.isAlive && b2.isDead {
-                    if minCost != Int.max, cost <= minCost {
-                        return cost
-                    }
                     minCost = min(minCost, cost)
-//                    print("\n", p2.history, "\n")
                 } else if p2.isAlive && b2.isAlive {
                     queue.enqueue(Match(player: p2, boss: b2, costSoFar: cost), priority: cost)
                 }
             }
         }
-        
+
         return minCost
     }
-}
 
-extension Day22 {
+    /// Plays out a fixed list of spells (repeating from the start if the fight outlasts it) and
+    /// reports the mana spent, or `-1` if the player dies. Used to replay the puzzle's examples.
     public func fight(player: inout Character, boss: inout Character, spells: [MagicItem]) -> Int {
         var cost = 0
         var spellIndex = 0
-        log(player: player, boss: boss)
-        
+
         while player.isAlive && boss.isAlive {
             player.takeTurn(target: &boss)
-            let spell = spells[spellIndex]
-            log(player: player, boss: boss, isPlayersTurn: true)
-            if player.cast(spell: spell, target: &boss) {
-                cost += spell.cost
-                log(spell: spell, player: player, boss: boss)
+            if player.cast(spell: spells[spellIndex], target: &boss) {
+                cost += spells[spellIndex].cost
             }
             player.takeTurn(target: &boss)
             if boss.isAlive {
                 boss.attack(target: &player)
             }
-            log(player: player, boss: boss, isPlayersTurn: false)
+            spellIndex = (spellIndex + 1) % spells.count
+        }
 
-            spellIndex += 1
-            spellIndex %= spells.count
-        }
-        
-        print()
-        if player.isDead {
-            print("Player died", cost, "\n")
-            return -1
-        }
-        print("Player won", cost, "\n")
-        return cost
-    }
-    
-    func log(player: Character, boss: Character) {
-        print("SUMMARY:", player.name, player.hitPoints, player.mana, player.activeSpells.map({ "\($0.key.name):\($0.value)" }).joined(separator: ","), boss.name, boss.hitPoints)
-        print()
-    }
-    
-    func log(spell: MagicItem, player: Character, boss: Character) {
-        print("- CAST :", spell.name, player.name, player.hitPoints, player.mana, player.activeSpells.map({ "\($0.key.name):\($0.value)" }).joined(separator: ","), boss.name, boss.hitPoints)
-    }
-    
-    func log(player: Character, boss: Character, isPlayersTurn: Bool) {
-        print(isPlayersTurn ? "PLAYER :" : "BOSS   :", player.name, player.hitPoints, player.mana, player.activeSpells.map({ "\($0.key.name):\($0.value)" }).joined(separator: ","), boss.name, boss.hitPoints)
-    }
-    
-    public func fight2(player: inout Character, boss: inout Character, spells: [MagicItem]) -> Int {
-        var cost = 0
-        var spellIndex = 0
-        log(player: player, boss: boss)
-        
-        while player.isAlive && boss.isAlive {
-            player.takeTurn(target: &boss)
-            player.turnHardMode()
-            if player.isDead {
-                continue
-            }
-            let spell = spells[spellIndex]
-            log(player: player, boss: boss, isPlayersTurn: true)
-            if player.cast(spell: spell, target: &boss) {
-                cost += spell.cost
-                log(spell: spell, player: player, boss: boss)
-            }
-            player.takeTurn(target: &boss)
-            if boss.isAlive {
-                boss.attack(target: &player)
-            }
-            log(player: player, boss: boss, isPlayersTurn: false)
-
-            spellIndex += 1
-            spellIndex %= spells.count
-        }
-        
-        print()
-        if player.isDead {
-            print("Player died", cost, "\n")
-            return -1
-        }
-        print("Player won", cost, "\n")
-        return cost
+        return player.isDead ? -1 : cost
     }
 }

@@ -1,136 +1,99 @@
 import Foundation
 import StandardLibraries
 
-public class Day19 {
+/// Day 19: Medicine for Rudolph.
+///
+/// Rudolph's medicine is a molecule built by repeatedly replacing atoms using a table of rules
+/// such as `H => OH`. Part 1 counts the distinct molecules one replacement can produce; part 2
+/// asks how many replacements it takes to build the medicine starting from a single `e`.
+public struct Day19 {
     public init() {}
-    
+
+    /// Replacement rules grouped by the text they replace: `"H"` maps to `["HO", "OH"]`.
     public typealias Options = [String: [String]]
-    
-    // 10x faster
-    public func part1b(_ input: [String]) -> Int {
+
+    /// Part 1: how many distinct molecules can be made with exactly one replacement?
+    ///
+    /// For every rule and every place its left-hand side occurs in the molecule, the occurrence is
+    /// swapped for the replacement. Different rules or positions can produce the same molecule,
+    /// so the results are collected in a `Set`.
+    public func part1(_ input: [String]) -> Int {
         let (options, molecule) = parse(input)
         var variants = Set<String>()
-        
-        for i in (0..<molecule.count) {
-            let key1 = String(molecule[i])
-            if let keys = options[key1] {
-                for key in keys {
-                    var newValue = molecule
-                    newValue.replaceSubrange((newValue.index(newValue.startIndex, offsetBy: i)..<newValue.index(newValue.startIndex, offsetBy: i+1)), with: key)
-                    variants.insert(newValue)
+
+        for (from, replacements) in options {
+            var searchStart = molecule.startIndex
+
+            while let range = molecule.range(of: from, range: searchStart..<molecule.endIndex) {
+                for replacement in replacements {
+                    variants.insert(molecule.replacingCharacters(in: range, with: replacement))
                 }
-            }
-            
-            if i == 0 { continue }
-            
-            let key2 = String(molecule[i-1] + molecule[i])
-            if let keys = options[key2] {
-                for key in keys {
-                    var newValue = molecule
-                    newValue.replaceSubrange((newValue.index(newValue.startIndex, offsetBy: i-1)..<newValue.index(newValue.startIndex, offsetBy: i+1)), with: key)
-                    variants.insert(newValue)
-                }
+                // Advance one character so overlapping occurrences (like "HH" in "HHH") are found.
+                searchStart = molecule.index(after: range.lowerBound)
             }
         }
-        
+
         return variants.count
     }
-    
-    public func part1(_ input: [String]) -> Int {
-        let (items, molecule) = parse(input)
-        var options = Set<String>()
-        
-        for key in items.keys {
-            if key.count == 2 {
-                for value in items[key]! {
-                    for option in countDouble(key: key, value: value, input: molecule) {
-                        options.insert(option)
-                    }
-                }
-            } else {
-                for value in items[key]! {
-                    for option in countSingle(key: key, value: value, input: molecule) {
-                        options.insert(option)
-                    }
-                }
-            }
-        }
-        
-        return options.count
+
+    /// Part 1 under its original name. It was once a faster second implementation; `part1` now
+    /// uses the same approach.
+    public func part1b(_ input: [String]) -> Int {
+        part1(input)
     }
-    
-    public func countDouble(key: String, value: String, input: String) -> Set<String> {
-        var variants = Set<String>()
-        for i in (1..<input.count) {
-            if key == input[i-1] + input[i] {
-                let newValue = input.replacingOccurrences(of: key, with: value, options: [], range: (input.index(input.startIndex, offsetBy: i-1)..<input.index(input.startIndex, offsetBy: i+1)))
-                variants.insert(newValue)
-            }
-        }
-        return variants
-    }
-    
-    public func countSingle(key: String, value: String, input: String) -> Set<String> {
-        var variants = Set<String>()
-        for i in (0..<input.count) {
-            if key == input[i] {
-                let newValue = input.replacingOccurrences(of: key, with: value, options: [], range: (input.index(input.startIndex, offsetBy: i)..<input.index(input.startIndex, offsetBy: i+1)))
-                variants.insert(newValue)
-            }
-        }
-        return variants
-    }
-    
+
+    /// Part 2: the fewest replacements needed to build the molecule from `e`.
+    ///
+    /// Working forwards from `e` explodes in size, so this works *backwards*: starting from the
+    /// medicine, repeatedly replace a right-hand side with the atom it came from until only `e`
+    /// remains. The number of reductions is the answer. Matching on the *reversed* molecule makes
+    /// the regex pick the right-most match, and for this puzzle's rule table any chain of
+    /// reductions that reaches `e` takes the same number of steps, so greedy reduction is enough.
     public func part2b(_ input: [String]) throws -> Int {
-        var (options, molecule) = parse2(input)
+        var (reductions, molecule) = parseReductions(input)
         molecule = String(molecule.reversed())
-        options = options.map({ (String($0.0.reversed()), String($0.1.reversed())) })
-        let regex = try RegularExpression(pattern: RegularExpression.Pattern("(" + options.map({ $0.0 }).joined(separator: "|") + ")"))
-        
+        reductions = reductions.map { (String($0.0.reversed()), String($0.1.reversed())) }
+
+        let pattern = "(" + reductions.map(\.0).joined(separator: "|") + ")"
+        let regex = try RegularExpression(pattern: RegularExpression.Pattern(pattern))
+
         var count = 0
         while molecule != "e" {
-            if let match = regex.matches(in: molecule).first {
-                let range = match.range
-                let from = try match.string(at: 0)
-                if let value = options.first(where: { $0.0 == from })?.1 {
-                    molecule = molecule.replacingCharacters(in: range, with: value)
-                    count += 1
-                }
-            } else {
-                break
+            guard let match = regex.matches(in: molecule).first else { break }
+
+            let from = try match.string(at: 0)
+            if let to = reductions.first(where: { $0.0 == from })?.1 {
+                molecule = molecule.replacingCharacters(in: match.range, with: to)
+                count += 1
             }
         }
-        
+
         return count
     }
 
+    /// Reads the rules (`H => OH`) up to the blank line, then the molecule on the line after it.
     public func parse(_ input: [String]) -> (Options, String) {
-        var input = input
-        var items = Options()
-        
-        var line = input.removeFirst()
-        while !line.isEmpty {
-            let comp = line.components(separatedBy: " => ")
-            var options = items[comp[0], default: []]
-            options.append(comp[1])
-            items[comp[0]] = options
-            line = input.removeFirst()
+        var options = Options()
+        for (from, to) in rules(in: input) {
+            options[from, default: []].append(to)
         }
-        
-        return (items, input.first!)
+        return (options, input[input.firstIndex(of: "")! + 1])
     }
-    
+
+    /// Like `parse`, but with each rule flipped to `(replacement, original)` for working backwards.
     public func parse2(_ input: [String]) -> ([(String, String)], String) {
-        var input = input
-        var items = [(String, String)]()
-        
-        var line = input.removeFirst()
-        while !line.isEmpty {
-            let comp = line.components(separatedBy: " => ")
-            items.append((comp[1], comp[0]))
-            line = input.removeFirst()
+        parseReductions(input)
+    }
+
+    private func parseReductions(_ input: [String]) -> ([(String, String)], String) {
+        (rules(in: input).map { ($0.1, $0.0) }, input[input.firstIndex(of: "")! + 1])
+    }
+
+    /// The `(from, to)` pairs from every line before the blank separator line.
+    private func rules(in input: [String]) -> [(String, String)] {
+        input.prefix { !$0.isEmpty }.map { line in
+            let parts = line.components(separatedBy: " => ")
+            return (parts[0], parts[1])
         }
-        
-        return (items, input.first!)
     }
 }

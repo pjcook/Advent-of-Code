@@ -1,108 +1,81 @@
-import Foundation
 import StandardLibraries
 
+/// Day 6: Trash Compactor.
+///
+/// A worksheet of maths problems is laid out in columns. Each problem is a block of numbers with
+/// an operator (`+` or `*`) on the bottom line, and the answer is the total of every problem's
+/// result. Parts 1 and 2 differ only in how the numbers are read out of the blocks.
 public struct Day6 {
     public init() {}
 
-    public func part1(_ input: [String]) -> Int {
-        guard let (values, problems) = try? parse(input) else { return 0 }
-        var total: Int = 0
-        let columns = problems.count
+    private enum Operation {
+        case add
+        case multiply
 
-        for column in 0..<columns {
-            let valuesInColumn = values.map { $0[column] }
-            let problem = problems[column]
-            calculate(total: &total, values: valuesInColumn, problem: problem)
+        init(_ symbol: Character) {
+            self = symbol == "*" ? .multiply : .add
         }
 
-        return total
+        /// The result of applying the operation to every value.
+        func apply(to values: [Int]) -> Int {
+            switch self {
+                case .add: values.reduce(0, +)
+                case .multiply: values.reduce(1, *)
+            }
+        }
     }
 
+    /// Part 1: numbers are read across the rows, so each problem is one column of whitespace
+    /// separated numbers.
+    public func part1(_ input: [String]) -> Int {
+        guard let operatorLine = input.last else { return 0 }
+
+        let rows = input.dropLast().map { $0.split(separator: " ").compactMap { Int($0) } }
+        let operations = operatorLine.split(separator: " ").compactMap(\.first).map(Operation.init)
+
+        return operations.indices.reduce(0) { total, column in
+            total + operations[column].apply(to: rows.compactMap { $0.indices.contains(column) ? $0[column] : nil })
+        }
+    }
+
+    /// Part 2: numbers are read down the columns of characters, with the most significant digit
+    /// at the top.
+    ///
+    /// The lines are padded to the same width and each character column is read top to bottom as
+    /// one number. A column containing only spaces separates one problem from the next, and the
+    /// operator for a problem sits somewhere in the bottom line within the problem's columns.
     public func part2(_ input: [String]) -> Int {
-        let columns = input.first!.count
-        var problem = Problem.add
-        var values: [Int] = []
+        guard let operatorLine = input.last else { return 0 }
+
+        let width = input.map(\.count).max() ?? 0
+        let rows = input.dropLast().map { padded($0, to: width) }
+        let operators = padded(operatorLine, to: width)
+
         var total = 0
+        var values: [Int] = []
+        var operation = Operation.add
 
-        problem = findProblem(at: 0, in: input)
+        for column in 0..<width {
+            let digits = rows.compactMap { $0[column].wholeNumberValue }
 
-        for x in 0..<columns {
-            var digits: String = ""
-            for y in 0..<input.count - 1 {
-                digits.append(String(input[y][x]))
-            }
-
-            let value = Int(digits.compactMap { Int(String($0)) == nil ? nil : String($0) }.joined())
-
-            guard let value else {
-                calculate(total: &total, values: values, problem: problem)
+            if digits.isEmpty {
+                // A blank column ends the current problem.
+                total += operation.apply(to: values)
                 values.removeAll()
-
-                if x + 1 < columns {
-                    problem = findProblem(at: x + 1, in: input)
-                }
                 continue
             }
-            values.append(value)
-        }
 
-        calculate(total: &total, values: values, problem: problem)
-
-        return total
-    }
-
-    enum Problem {
-        case multiply
-        case add
-    }
-}
-
-extension Day6 {
-    func calculate(total: inout Int, values: [Int], problem: Problem) {
-        switch problem {
-            case .add:
-                total += values.reduce(0, +)
-
-            case .multiply:
-                total += values.reduce(1, *)
-        }
-    }
-
-    func findProblem(at index: Int, in input: [String]) -> Problem {
-        switch input.last![index] {
-            case "+": .add
-            case "*": .multiply
-            default: .add
-        }
-    }
-
-    func parse(_ input: [String]) throws -> ([[Int]], [Problem]) {
-        var input = input
-        let regex = try RegularExpression(pattern: "(\\d+)\\s*")
-        let regex2 = try RegularExpression(pattern: "([+*]+)\\s*")
-        var results: [[Int]] = []
-        var lastLine: String = input.removeLast()
-        while input.isEmpty {
-            lastLine = input.removeLast()
-        }
-
-        for line in input {
-            let matches = try regex
-                .matches(in: line)
-                .compactMap { try $0.integer(at: 0) }
-            results.append(matches)
-        }
-
-        let problems = try regex2
-            .matches(in: lastLine)
-            .map {
-                if try $0.string(at: 0) == "+" {
-                    return Problem.add
-                } else {
-                    return Problem.multiply
-                }
+            values.append(digits.reduce(0) { $0 * 10 + $1 })
+            if operators[column] != " " {
+                operation = Operation(operators[column])
             }
+        }
 
-        return (results, problems)
+        return total + operation.apply(to: values)
+    }
+
+    /// The characters of `line`, extended with spaces to `width`.
+    private func padded(_ line: String, to width: Int) -> [Character] {
+        Array(line) + Array(repeating: " ", count: width - line.count)
     }
 }

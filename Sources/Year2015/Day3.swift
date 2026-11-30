@@ -1,75 +1,43 @@
-import Foundation
 import StandardLibraries
 
+/// Day 3: Perfectly Spherical Houses in a Vacuum.
+///
+/// Santa delivers presents by moving north, south, east or west (`^ v > <`) from house to house.
+/// The puzzle asks how many distinct houses (grid points) receive at least one present.
 public struct Day3 {
     public init() {}
-    
+
+    /// Part 1: houses visited by Santa alone.
+    ///
+    /// Walks the route one step at a time, recording every point in a `Set`. The set discards
+    /// repeat visits, so its size is the number of distinct houses. The starting house counts.
     public func part1(_ input: String) -> Int {
-        var point = Point.zero
-        var points = [point:true]
+        var position = Point.zero
+        var visited: Set = [position]
 
-        for direction in input {
-            switch direction {
-            case "^": point = point.up()
-            case ">": point = point.right()
-            case "v": point = point.down()
-            case "<": point = point.left()
-            default: break
-            }
-            points[point] = true
+        for case let direction? in input.map(Direction.init(arrow:)) {
+            position = position.moved(direction)
+            visited.insert(position)
         }
-        
-        return points.count
+
+        return visited.count
     }
-    
-    public func part2(_ input: String) -> Int {
-        var santa = Point.zero
-        var roboSanta = Point.zero
-        var points = [santa:true]
-        var santaMove = true
 
-        for direction in input {
-            switch direction {
-            case "^":
-                if santaMove {
-                    santa = santa.up()
-                } else {
-                    roboSanta = roboSanta.up()
-                }
-                
-            case ">":
-                if santaMove {
-                    santa = santa.right()
-                } else {
-                    roboSanta = roboSanta.right()
-                }
-                
-            case "v":
-                if santaMove {
-                    santa = santa.down()
-                } else {
-                    roboSanta = roboSanta.down()
-                }
-                
-            case "<":
-                if santaMove {
-                    santa = santa.left()
-                } else {
-                    roboSanta = roboSanta.left()
-                }
-                
-            default: break
-            }
-            
-            if santaMove {
-                points[santa] = true
-            } else {
-                points[roboSanta] = true
-            }
-            
-            santaMove = !santaMove
+    /// Part 2: houses visited when Santa and Robo-Santa take turns following the instructions.
+    ///
+    /// Both start at the same house. Instruction `i` is carried out by Santa when `i` is even and
+    /// by Robo-Santa when `i` is odd, so we keep both positions and alternate which one moves.
+    public func part2(_ input: String) -> Int {
+        var positions = [Point.zero, Point.zero]
+        var visited: Set = [Point.zero]
+        var mover = 0
+
+        for case let direction? in input.map(Direction.init(arrow:)) {
+            positions[mover] = positions[mover].moved(direction)
+            visited.insert(positions[mover])
+            mover = 1 - mover
         }
-        
-        return points.count
+
+        return visited.count
     }
 }

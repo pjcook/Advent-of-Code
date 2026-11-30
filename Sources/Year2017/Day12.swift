@@ -1,101 +1,58 @@
-//
-//
-//  File.swift
-//  
-//
-//  Created by PJ on 26/11/2022.
-//
-
-import Foundation
 import StandardLibraries
 
+/// Day 12: Digital Plumber.
+///
+/// Programs talk to each other through pipes, and the input lists the programs each one can talk
+/// to directly. Pipes work in both directions and messages can be passed on, so what matters is
+/// which programs are connected to each other, directly or indirectly. That is a connected
+/// components problem, solved with a breadth-first search from a starting program.
 public struct Day12 {
     public init() {}
-    
+
+    /// Part 1: the number of programs in the same group as program 0.
     public func part1(_ input: [String]) -> Int {
         let programs = parse(input)
-        var queue = [[Int]]()
-        queue.append([0])
-        var results = Set<Int>()
-        
-        while queue.isEmpty == false {
-            let list = queue.removeFirst()
-            guard let children = programs[list.last!] else { continue }
-            let remaining = children.filter { !list.contains($0) }
-            guard remaining.isEmpty == false else {
-                for item in list {
-                    results.insert(item)
-                }
-                continue
-            }
-            
-            for c in remaining {
-                queue.append(list + [c])
-            }
-        }
-        
-        return results.count
+        return group(containing: 0, in: programs).count
     }
-    
+
+    /// Part 2: the total number of separate groups.
+    ///
+    /// Programs are taken one at a time; any program not yet placed in a group starts a new one,
+    /// and everything connected to it is then marked as placed.
     public func part2(_ input: [String]) -> Int {
         let programs = parse(input)
-        var ids = Array(programs.keys)
-        var count = 0
-        while ids.isEmpty == false {
-            let id = ids.removeFirst()
-            let nodes = findNodes(from: id, programs: programs)
-            if !nodes.isEmpty {
-                count += 1
-            }
-            for n in nodes {
-                if let index = ids.firstIndex(of: n) {
-                    ids.remove(at: index)
-                }
-            }
+        var unassigned = Set(programs.keys)
+        var groups = 0
+
+        while let program = unassigned.first {
+            unassigned.subtract(group(containing: program, in: programs))
+            groups += 1
         }
-        
-        return count
+
+        return groups
     }
 }
 
 extension Day12 {
-    func findNodes(from: Int, programs: [Int:[Int]]) -> Set<Int> {
-        var queue = [[Int]]()
-        queue.append([from])
-        var results = Set<Int>()
-        
-        while queue.isEmpty == false {
-            let list = queue.removeFirst()
-            guard let children = programs[list.last!] else { continue }
-            let remaining = children.filter { !list.contains($0) }
-            guard remaining.isEmpty == false else {
-                for item in list {
-                    results.insert(item)
-                }
-                continue
-            }
-            
-            for c in remaining {
-                queue.append(list + [c])
-            }
-        }
-        
-        return results
+    /// Every program that can be reached from `program` by following pipes.
+    func group(containing program: Int, in programs: [Int: [Int]]) -> Set<Int> {
+        BreadthFirstSearch.reachable(from: program) { programs[$0, default: []] }
     }
-    
-    func parse(_ input: [String]) -> [Int:[Int]] {
-        var results = [Int:[Int]]()
-        
+
+    /// Reads lines such as `2 <-> 0, 3, 4` into a lookup from each program to its direct pipes.
+    func parse(_ input: [String]) -> [Int: [Int]] {
+        var results = [Int: [Int]]()
+
         for line in input {
             let parts = line
-                .replacingOccurrences(of: " <-> ", with: ",")
-                .replacingOccurrences(of: ", ", with: ",")
+                .replacing(" <-> ", with: ",")
+                .replacing(", ", with: ",")
                 .split(separator: ",")
-                .map(String.init)
-                .compactMap(Int.init)
-            results[parts[0]] = Array(parts[1...])
+                .compactMap { Int($0) }
+            guard let program = parts.first else { continue }
+            results[program] = Array(parts.dropFirst())
         }
-        
+
         return results
     }
 }

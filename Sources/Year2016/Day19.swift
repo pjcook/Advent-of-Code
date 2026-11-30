@@ -1,104 +1,54 @@
-//
-//
-//  File.swift
-//  
-//
-//  Created by PJ on 26/11/2022.
-//
+import StandardLibraries
 
-import Foundation
-
+/// Day 19: An Elephant Named Joseph.
+///
+/// Elves sit in a circle, each taking the presents of another elf and removing them from the game,
+/// until one elf holds everything. This is the Josephus problem. Elves are simulated with queues
+/// so every removal and turn change costs constant time, giving a linear-time solution even for
+/// millions of elves.
 public struct Day19 {
     public init() {}
-    
+
+    /// Part 1: each elf steals from the elf to their left.
+    ///
+    /// The thief goes to the back of the queue after stealing and the victim, who was next in line,
+    /// is dropped. That is the same as dequeuing two elves and re-queuing the first.
     public func part1(_ input: Int) -> Int {
-        let firstElf = Elf(id: 1)
-        var elf = firstElf
-        var i = 2
-        while i <= input {
-            let newElf = Elf(id: i)
-            elf.next = newElf
-            newElf.previous = elf
-            elf = newElf
-            i += 1
-        }
-        elf.next = firstElf
-        firstElf.previous = elf
-        elf = firstElf
+        var elves = Queue<Int>()
+        for elf in 1...input { elves.enqueue(elf) }
 
-        while elf.next != nil {
-            elf = elf.tick()
+        while elves.count > 1 {
+            guard let thief = elves.dequeue() else { break }
+            _ = elves.dequeue()
+            elves.enqueue(thief)
         }
-        return elf.id
+
+        return elves.first ?? -1
     }
-    
-    final class Elf {
-        let id: Int
-        var next: Elf?
-        var previous: Elf?
-        
-        init(id: Int) {
-            self.id = id
-        }
-        
-        func tick() -> Elf {
-            guard let stoleFrom = next else { return self }
-            stoleFrom.previous = nil
-            self.next = stoleFrom.next
-            stoleFrom.next = nil
-            guard let next else { return self }
-            next.previous = self
-            return next
-        }
-        
-        func remove() {
-            self.previous?.next = self.next
-            self.next?.previous = self.previous
-            self.next = nil
-            self.previous = nil
-        }
-    }
-    
+
+    /// Part 2: each elf steals from the elf directly across the circle.
+    ///
+    /// The circle is split into two halves so the elf across is always the front of the second
+    /// half: `current` elves wait in `front` (the current elf first), their opposites in `back`.
+    /// Each turn the opposite elf is dropped, the current elf moves to the end of the circle (the
+    /// back of `back`), and elves are shifted from `back` to `front` to keep the halves balanced,
+    /// so that the opposite elf stays at the front of `back`.
     public func part2(_ input: Int) -> Int {
-        let firstElf = Elf(id: 1)
-        var elf = firstElf
-        var i = 2
-        while i <= input {
-            let newElf = Elf(id: i)
-            elf.next = newElf
-            newElf.previous = elf
-            elf = newElf
-            i += 1
+        var front = Queue<Int>()
+        var back = Queue<Int>()
+        for elf in 1...input {
+            if elf <= input / 2 { front.enqueue(elf) } else { back.enqueue(elf) }
         }
-        elf.next = firstElf
-        firstElf.previous = elf
-        elf = firstElf
-        
-        var elfCount = input
-        var opposite = find(elf: elf, distance: elfCount / 2)
 
-        while elf.next != nil {
-            var nextOpposite = opposite?.next
-            if elfCount.isOdd {
-                nextOpposite = nextOpposite?.next
+        while front.count + back.count > 1 {
+            _ = back.dequeue()
+            if let current = front.dequeue() { back.enqueue(current) }
+
+            while front.count < (front.count + back.count) / 2, let elf = back.dequeue() {
+                front.enqueue(elf)
             }
-            opposite?.remove()
-            opposite = nextOpposite
-            
-            if let next = elf.next {
-                elf = next
-            }
-            elfCount -= 1
         }
-        return elf.id
-    }
-    
-    func find(elf: Elf, distance: Int) -> Elf? {
-        var elf = elf
-        for _ in 0..<distance {
-            guard let next = elf.next else { break }
-            elf = next
-        }
-        return elf
+
+        return front.first ?? back.first ?? -1
     }
 }

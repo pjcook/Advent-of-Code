@@ -1,124 +1,65 @@
-//
-//  Day25.swift
-//  Year2019
-//
-//  Created by PJ COOK on 01/01/2020.
-//  Copyright © 2020 Software101. All rights reserved.
-//
-
-import Foundation
 import StandardLibraries
 
-public final class Day25 {
-    public init() {}
-    private let computer = Computer(forceWriteMode: false)
-    private var finished = false
-    private var isPart2 = false
-    private var inputs = [Int]()
-    private var outputs = [Int]()
-    private var row = ""
-    private var finalOutput = 0
-    private var history = [String]()
-    
-    public func part1(_ input: [Int]) -> Int {
-        finished = false
-        isPart2 = false
-        computer.reset()
-        computer.delegate = self
-        computer.loadProgram(input)
-        inputs = [Int]()
-        outputs = [Int]()
-        row = ""
-        finalOutput = 0
-        history = []
-        
-        populateValidActions()
-        
-        while !finished {
-            computer.tick()
-        }
-        
-        return finalOutput
-    }
-    
-    public func perform(_ action: Action) {
-        inputs.append(contentsOf: action.command.toAscii())
-    }
-    
-    public func populateValidActions() {
-        perform(.move(.north))
-        perform(.take("sand"))
-        perform(.move(.north))
-        perform(.move(.north))
-        perform(.take("astrolabe"))
-        perform(.move(.south))
-        perform(.move(.south))
-        perform(.move(.south))
-        perform(.move(.west))
-        perform(.move(.north))
-        perform(.take("shell"))
-        perform(.move(.south))
-        perform(.move(.south))
-        perform(.move(.west))
-        perform(.take("ornament"))
-        perform(.move(.west))
-        perform(.move(.south))
-        perform(.move(.south))
-    }
-}
-
+/// A command that can be typed into the text adventure.
 public enum Action {
     public enum Movement: String {
         case north, south, east, west
     }
-    
+
     case move(Movement)
     case take(String)
     case drop(String)
     case inventory
-    
+
+    /// The line of text the game expects, including the newline that ends it.
     var command: String {
-        var command = ""
-        switch self {
-        case let .move(movement):
-            command = movement.rawValue
-        case let .take(name):
-            command = "take \(name)"
-        case let .drop(name):
-            command = "drop \(name)"
-        case .inventory:
-            command = "inv"
+        let text = switch self {
+        case let .move(movement): movement.rawValue
+        case let .take(name): "take \(name)"
+        case let .drop(name): "drop \(name)"
+        case .inventory: "inv"
         }
-        return command + "\n"
+        return text + "\n"
     }
 }
 
-extension Day25: ComputerDelegate {
-    public func readInput(id: Int) -> Int {
-        guard !inputs.isEmpty else {
-            return -1
-        }
-        return inputs.removeFirst()
-    }
-    
-    public func computerFinished(id: Int) {
-        finished = true
-        finalOutput = Int(history.last!
-            .replacingOccurrences(of: "\"Oh, hello! You should be able to get in by typing ", with: "")
-            .replacingOccurrences(of: " on the keypad at the main airlock.\"", with: ""))!
-    }
-    
-    public func processOutput(id: Int, value: Int) {
-        guard let asciiValue = value.toAscii() else {
-            outputs.append(value)
-            return
-        }
-        if asciiValue == "\n" {
-            print(row)
-            history.append(row)
-            row = ""
-        } else {
-            row += asciiValue
-        }
+/// Day 25: Cryostasis.
+///
+/// The Intcode program is a text adventure in which Santa's ship must be explored by typing
+/// commands: move in a compass direction, take or drop an item. Some items are dangerous to
+/// pick up, and a security checkpoint compares your inventory's weight to a limit. The answer
+/// is the code printed once the right combination of items gets you into the airlock.
+///
+/// The game was explored by hand once. `route` is that walk: collect the four safe items that
+/// are heavy enough to pass the checkpoint, then step onto the pressure-sensitive floor. The
+/// program is then simply run with that text typed in, and the code is read from its output.
+public struct Day25 {
+    public init() {}
+
+    /// The commands that collect the right items and enter the airlock.
+    public static let route: [Action] = [
+        .move(.north), .take("sand"),
+        .move(.north), .move(.north), .take("astrolabe"),
+        .move(.south), .move(.south), .move(.south),
+        .move(.west), .move(.north), .take("shell"),
+        .move(.south), .move(.south),
+        .move(.west), .take("ornament"),
+        .move(.west), .move(.south), .move(.south)
+    ]
+
+    /// Plays `route` and returns the airlock code the game prints at the end.
+    ///
+    /// The game's output is text, so every output value is turned back into a character and the
+    /// number after "by typing" in the closing message is the code. Returns `-1` if no code is
+    /// found.
+    public func part1(_ input: [Int]) -> Int {
+        let commands = Self.route.flatMap { $0.command.toAscii() }
+        let transcript = IntcodeRunner(program: input)
+            .run(inputs: commands)
+            .compactMap { $0.toAscii() }
+            .joined()
+
+        guard let range = transcript.firstRange(of: "by typing ") else { return -1 }
+        return Int(transcript[range.upperBound...].prefix(while: \.isNumber)) ?? -1
     }
 }

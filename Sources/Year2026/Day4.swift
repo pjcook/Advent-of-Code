@@ -1,18 +1,18 @@
-import Foundation
 import StandardLibraries
 
+/// Day 4 of Advent of Code 2026.
+///
+/// Awaiting a solution: this is a placeholder template and both parts currently return `0`.
 public struct Day4 {
     public init() {}
 
+    /// Part 1: not yet solved.
     public func part1(_ input: [String]) -> Int {
         0
     }
 
+    /// Part 2: not yet solved.
     public func part2(_ input: [String]) -> Int {
         0
     }
-}
-
-extension Day4 {
-
 }

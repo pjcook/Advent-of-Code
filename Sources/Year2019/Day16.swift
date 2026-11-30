@@ -1,54 +1,32 @@
-//
-//  Day16.swift
-//  Year2019
-//
-//  Created by PJ COOK on 16/12/2019.
-//  Copyright © 2019 Software101. All rights reserved.
-//
-
-import Foundation
-
-public class FFT {
+/// Day 16: Flawed Frequency Transmission.
+///
+/// The Flawed Frequency Transmission algorithm repeatedly transforms a list of digits. In each
+/// phase, output digit `i` (counting from 1) is the last digit of the sum of every input digit
+/// multiplied by the repeating pattern `0, 1, 0, -1`, with each pattern value repeated `i`
+/// times and the very first value skipped.
+///
+/// Part 1 applies 100 phases to the real signal. Part 2 repeats the signal 10,000 times and reads
+/// eight digits from an offset far into it, which is far too long for the direct calculation; but
+/// because the offset is in the second half of the list, `resolve2` can use a shortcut.
+public final class FFT {
+    /// The pattern each phase's weights come from.
     public let basePattern = [0, 1, 0, -1]
     public var input = [Int]()
     public var output = [Int]()
-    
+
     public init(_ input: [Int]) {
         self.input = input
     }
-    
-    fileprivate func sumIteration(_ iteration: Int, _ length: Int) -> Int {
-        var result = 0
-        var lastMultiplier = multiplier(iteration, iteration)
-        var i = iteration
-        while i < length {
-            lastMultiplier = multiplier(iteration, i)
-            switch lastMultiplier {
-            case 0:
-                i += iteration+1
-            case 1:
-                let bounds = min(length-i, iteration+1)
-                result += sumSlice(i, i+bounds)
-                i += iteration+1
-            case -1:
-                let bounds = min(length-i, iteration+1)
-                result += sumNegativeSlice(i, i+bounds)
-                i += iteration+1
-            default:
-                break
-            }
-        }
-        return result
-    }
-    
-    public func sumNegativeSlice(_ start: Int, _ end: Int) -> Int {
-        return input[start..<end].reduce(0) { $0 + ($1 * -1) }
-    }
-    
-    public func sumSlice(_ start: Int, _ end: Int) -> Int {
-        return input[start..<end].reduce(0, +)
-    }
-    
+
+    /// Part 2 shortcut: applies `phases` phases assuming only the last half of the signal matters.
+    ///
+    /// For an output digit in the second half of the list, every weight before its position is 0
+    /// and every weight from its position onwards is 1 (the `1` run is longer than the rest of
+    /// the list). So each output digit is just the sum of the input from its own position to the
+    /// end. Sums like that can be computed for every position in one backwards pass by starting
+    /// with the total and subtracting each digit as we move past it, making each phase linear.
+    ///
+    /// The input must already have been cut down to start at an offset beyond the halfway point.
     public func resolve2(phases: Int) -> [Int] {
         output = (1...phases)
             .reduce(input) { values, _ -> [Int] in
@@ -60,52 +38,60 @@ public class FFT {
             }
         return output
     }
-    
-    public func resolve(phases: Int) -> [Int] {
-        let length = input.count
-        let halfLength = length / 2
-                
-        for _ in 0..<phases {
-            output.removeAll()
 
-            for iteration in 0..<length {
-//                if iteration % 10000 == 0 {
-//                    print(phase, iteration, halfLength, length, Date())
-//                }
-                
-                var result = 0
-                if iteration < halfLength {
-                    result = sumIteration(iteration, length)
-                } else {
-                    result = sumSlice(iteration, length)
-                }
-                output.append(abs(result - Int(result / 10 * 10)))
-            }
-            
+    /// Part 1: applies `phases` full phases of the algorithm, leaving the result in `output`.
+    ///
+    /// Digit `i` is the sum of alternating blocks of `i + 1` input digits: add the first block,
+    /// skip one, subtract one, skip one, and repeat. Prefix sums make each block's total a single
+    /// subtraction, so a phase needs `n / 1 + n / 2 + ...` block sums (about `n log n`) rather
+    /// than `n^2` multiplications.
+    public func resolve(phases: Int) -> [Int] {
+        for _ in 0..<phases {
+            output = applyPhase(to: input)
             input = output
-//            print(phase, Date())
         }
-        
+
         return output
     }
-    
+
+    /// The eight digits of `output` beginning at `startIndex`, as a single number.
     public func result(_ startIndex: Int) -> Int {
-        var answer = 0
-        answer += output[startIndex + 0] * 10000000
-        answer += output[startIndex + 1] * 1000000
-        answer += output[startIndex + 2] * 100000
-        answer += output[startIndex + 3] * 10000
-        answer += output[startIndex + 4] * 1000
-        answer += output[startIndex + 5] * 100
-        answer += output[startIndex + 6] * 10
-        answer += output[startIndex + 7]
-        return answer
+        output[startIndex..<startIndex + 8].reduce(0) { $0 * 10 + $1 }
     }
-    
+
+    /// The pattern value applied to input digit `x` when calculating output digit `y`
+    /// (both counted from 0).
+    ///
+    /// Each base pattern value is repeated `y + 1` times and the first value is skipped, which is
+    /// the same as looking up `(x + 1) / (y + 1)` in the repeating pattern.
     public func multiplier(_ y: Int, _ x: Int) -> Int {
-        let numberOfPatterns = basePattern.count
-        let remainder = (x+1) / (y+1)
-        return basePattern[remainder%numberOfPatterns]
+        basePattern[((x + 1) / (y + 1)) % basePattern.count]
+    }
+
+    /// One phase of the algorithm.
+    private func applyPhase(to values: [Int]) -> [Int] {
+        let length = values.count
+        var prefix = [Int](repeating: 0, count: length + 1)
+        for (index, value) in values.enumerated() {
+            prefix[index + 1] = prefix[index] + value
+        }
+
+        return (0..<length).map { position in
+            let blockSize = position + 1
+            var total = 0
+            var start = position
+            var blockNumber = 0
+            while start < length {
+                let sum = prefix[min(start + blockSize, length)] - prefix[start]
+                switch blockNumber % 4 {
+                case 0: total += sum
+                case 2: total -= sum
+                default: break
+                }
+                start += blockSize
+                blockNumber += 1
+            }
+            return abs(total) % 10
+        }
     }
 }
-

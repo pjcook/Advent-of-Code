@@ -1,106 +1,43 @@
-import Foundation
 import StandardLibraries
 
+/// Day 23: Opening the Turing Lock.
+///
+/// The lock is a tiny computer with two registers, `a` and `b`, and six instructions. Part 1 runs
+/// the program from the input and reports the final value of `b`; part 2 does the same with `a`
+/// starting at 1. The solution is a straightforward interpreter.
 public struct Day23 {
     public init() {}
-    
+
+    /// Part 1: the value in register `b` when the program finishes, starting with both registers at 0.
     public func part1(_ input: [String]) -> Int {
-        let instructions = input.map(OpCode.init)
-        let computer = Computer(instructions: instructions)
-        computer.execute()
-        return computer.b
+        run(input, a: 0)
     }
-    
+
+    /// Part 2: the value in register `b` when the program finishes, starting with `a = 1`.
     public func part2(_ input: [String]) -> Int {
-        let instructions = input.map(OpCode.init)
-        let computer = Computer(instructions: instructions, a: 1)
+        run(input, a: 1)
+    }
+
+    private func run(_ input: [String], a: Int) -> Int {
+        let computer = Computer(instructions: input.map(OpCode.init), a: a)
         computer.execute()
         return computer.b
     }
-    
-    final class Computer {
-        var instructions: [OpCode]
-        var a: Int
-        var b: Int
-        var pointer = 0
-        
-        init(instructions: [OpCode], a: Int = 0, b: Int = 0) {
-            self.instructions = instructions
-            self.a = a
-            self.b = b
-        }
-        
-        func execute() {
-            while (0..<instructions.count).contains(pointer) {
-                let instruction = instructions[pointer]
-                process(instruction: instruction)
-                pointer += 1
-            }
-        }
-        
-        func process(instruction: OpCode) {
-            switch instruction {
-                
-            case let .half(register):
-                switch register {
-                case .a: a /= 2
-                case .b: b /= 2
-                }
-                
-            case let .triple(register):
-                switch register {
-                case .a: a *= 3
-                case .b: b *= 3
-                }
-                
-            case let .increment(register):
-                switch register {
-                case .a: a += 1
-                case .b: b += 1
-                }
-                
-            case let .jump(value):
-                pointer += value - 1
-                
-            case let .jumpIfEven(register, value):
-                switch register {
-                case .a:
-                    if a.isEven {
-                        pointer += value - 1
-                    }
-                case .b:
-                    if b.isEven {
-                        pointer += value - 1
-                    }
-                }
-                
-            case let .jumpIfOne(register, value):
-                switch register {
-                case .a:
-                    if a == 1 {
-                        pointer += value - 1
-                    }
-                case .b:
-                    if b == 1 {
-                        pointer += value - 1
-                    }
-                }
-            }
-        }
-    }
-    
+
     enum Register: String {
         case a, b
     }
+
     typealias Value = Int
-    /*
-     - hlf r sets register r to half its current value, then continues with the next instruction.
-     - tpl r sets register r to triple its current value, then continues with the next instruction.
-     - inc r increments register r, adding 1 to it, then continues with the next instruction.
-     - jmp offset is a jump; it continues with the instruction offset away relative to itself.
-     - jie r, offset is like jmp, but only jumps if register r is even ("jump if even").
-     - jio r, offset is like jmp, but only jumps if register r is 1 ("jump if one", not odd).
-     */
+
+    /// The six instructions. Jump offsets are relative to the jump instruction itself.
+    ///
+    /// - `hlf r` halves register `r`.
+    /// - `tpl r` triples register `r`.
+    /// - `inc r` adds one to register `r`.
+    /// - `jmp offset` always jumps.
+    /// - `jie r, offset` jumps if `r` is even.
+    /// - `jio r, offset` jumps if `r` is exactly 1 ("jump if one", not "if odd").
     enum OpCode {
         case half(Register)
         case triple(Register)
@@ -108,9 +45,11 @@ public struct Day23 {
         case jump(Value)
         case jumpIfEven(Register, Value)
         case jumpIfOne(Register, Value)
-        
+
+        /// Parses a line such as `jio a, +2`. Traps on an unknown instruction, since a malformed
+        /// program is not something to recover from.
         init(_ input: String) {
-            let parts = input.replacingOccurrences(of: ",", with: "").split(separator: " ").map(String.init)
+            let parts = input.replacing(",", with: "").split(separator: " ").map(String.init)
             switch parts[0] {
             case "hlf": self = .half(Register(rawValue: parts[1])!)
             case "tpl": self = .triple(Register(rawValue: parts[1])!)
@@ -120,6 +59,50 @@ public struct Day23 {
             case "jio": self = .jumpIfOne(Register(rawValue: parts[1])!, Value(parts[2])!)
             default: fatalError("Unknown opcode \(parts[0])")
             }
+        }
+    }
+
+    /// The machine: two registers and a pointer to the next instruction.
+    final class Computer {
+        var instructions: [OpCode]
+        var a: Int
+        var b: Int
+        var pointer = 0
+
+        init(instructions: [OpCode], a: Int = 0, b: Int = 0) {
+            self.instructions = instructions
+            self.a = a
+            self.b = b
+        }
+
+        subscript(register: Register) -> Int {
+            get { register == .a ? a : b }
+            set {
+                if register == .a { a = newValue } else { b = newValue }
+            }
+        }
+
+        /// Runs until the pointer moves outside the program.
+        func execute() {
+            while instructions.indices.contains(pointer) {
+                process(instruction: instructions[pointer])
+            }
+        }
+
+        /// Carries out one instruction and moves the pointer: by one, or by the jump offset.
+        func process(instruction: OpCode) {
+            var offset = 1
+
+            switch instruction {
+            case let .half(register): self[register] /= 2
+            case let .triple(register): self[register] *= 3
+            case let .increment(register): self[register] += 1
+            case let .jump(value): offset = value
+            case let .jumpIfEven(register, value): if self[register].isEven { offset = value }
+            case let .jumpIfOne(register, value): if self[register] == 1 { offset = value }
+            }
+
+            pointer += offset
         }
     }
 }

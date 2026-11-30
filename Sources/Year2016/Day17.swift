@@ -1,134 +1,78 @@
-//
-//
-//  File.swift
-//  
-//
-//  Created by PJ on 26/11/2022.
-//
-
-import Foundation
 import StandardLibraries
 
-public final class Day17 {
+/// Day 17: Two Steps Forward.
+///
+/// Rooms form a 4x4 grid and the doors of each room are opened or locked by the MD5 hash of the
+/// passcode followed by the path taken so far (`U`, `D`, `L`, `R`). The first four hex digits say
+/// whether the up, down, left and right doors are open (`b` to `f`). Because the doors depend on
+/// the whole path, the search state is the path itself rather than just the room, and a
+/// breadth first search explores paths in order of length.
+public struct Day17 {
     public init() {}
-    private var cache = [String: [Bool]]()
-    
+
+    private static let size = 4
+    private static let vault = Point(size - 1, size - 1)
+
+    /// Part 1: the shortest path from the top-left room to the vault in the bottom-right.
+    ///
+    /// Breadth first search reaches the vault by a shortest path first, and trying the doors in
+    /// a fixed order makes the result deterministic should several shortest paths exist.
     public func part1(_ input: String) -> String {
-        cache = [:]
-        let grid = Grid<String>(size: Point(4,4), fill: ".")
-        let start = Point.zero
-        let end = Point(3,3)
-        return grid.dijkstra(start: start, end: end, maxPoint: grid.bottomRight, initialHistory: input, calculateScore: { _ in 1 }, canEnter: { path, next in
-            var options: [Bool]!
-            if let values = cache[path.history] {
-                options = values
-            } else {
-                options = generateMD5Hash(for: path.history).prefix(4).map(isOpen)
-                cache[path.history] = options
-            }
+        var queue: Queue<Room> = [Room(point: .zero, path: "")]
 
-            // up, down, left, right
-            guard next.isValid(max: grid.bottomRight) else { return false }
-            switch directionString(from: path.point, to: next) {
-            case "U": return options[0]
-            case "D": return options[1]
-            case "L": return options[2]
-            case "R": return options[3]
-            default: fatalError("oops")
-            }
-        })
+        while let room = queue.dequeue() {
+            if room.point == Day17.vault { return room.path }
+            for next in openRooms(from: room, passcode: input) { queue.enqueue(next) }
+        }
+
+        return "-1"
     }
-    
-    public func part2(_ input: String) -> Int {
-        cache = [:]
-        let grid = Grid<String>(size: Point(4,4), fill: ".")
-        let start = Point.zero
-        let end = Point(3,3)
-        return grid.dijkstraLongest(start: start, end: end, maxPoint: grid.bottomRight, initialHistory: input, calculateScore: { _ in 1 }, canEnter: { path, next in
-            var options: [Bool]!
-            if let values = cache[path.history] {
-                options = values
-            } else {
-                options = generateMD5Hash(for: path.history).prefix(4).map(isOpen)
-                cache[path.history] = options
-            }
 
-            // up, down, left, right
-            guard next.isValid(max: grid.bottomRight) else { return false }
-            switch directionString(from: path.point, to: next) {
-            case "U": return options[0]
-            case "D": return options[1]
-            case "L": return options[2]
-            case "R": return options[3]
-            default: fatalError("oops")
+    /// Part 2: the length of the longest path that reaches the vault.
+    ///
+    /// The vault is a dead end (the walk stops on entering it), so every path is finite and the
+    /// search is simply exhausted, remembering the longest path that arrived at the vault.
+    public func part2(_ input: String) -> Int {
+        var queue: Queue<Room> = [Room(point: .zero, path: "")]
+        var longest = 0
+
+        while let room = queue.dequeue() {
+            if room.point == Day17.vault {
+                longest = max(longest, room.path.count)
+                continue
             }
-        }).count
+            for next in openRooms(from: room, passcode: input) { queue.enqueue(next) }
+        }
+
+        return longest
+    }
+
+    /// A position in the maze together with the moves made to get there.
+    private struct Room {
+        let point: Point
+        let path: String
     }
 }
 
 extension Day17 {
-    func isOpen(_ c: Character) -> Bool {
-        ["b","c","d","e","f"].contains(c)
-    }
-}
+    /// The rooms reachable through the currently unlocked doors, in the order up, down, left, right.
+    private func openRooms(from room: Room, passcode: String) -> [Room] {
+        let doors = generateMD5Hash(for: passcode + room.path).prefix(4)
+        let moves: [(letter: Character, direction: Direction)] = [("U", .up), ("D", .down), ("L", .left), ("R", .right)]
+        var rooms = [Room]()
 
-struct Path: Hashable {
-    let point: Point
-    let history: String
-}
-
-func directionString(from current: Point, to next: Point) -> String {
-    if current.up() == next { return "U" }
-    if current.down() == next { return "D" }
-    if current.left() == next { return "L" }
-    if current.right() == next { return "R" }
-    fatalError("oops")
-}
-
-extension Grid where T == String {
-    func dijkstra(start: Point, end: Point, maxPoint: Point, initialHistory: String, calculateScore: (Point) -> Int, canEnter: (Path, Point) -> Bool) -> String {
-        let queue = PriorityQueue<Path>()
-        queue.enqueue(Path(point: start, history: initialHistory), priority: 0)
-        
-        // calculate shortest path
-        while !queue.isEmpty {
-            // Using a priority queue means we always pick the next cheapest value
-            let current = queue.dequeue()!
-            if current.point == end {
-                return String(current.history.suffix(current.history.count - initialHistory.count))
-            }
-            
-            for next in current.point.cardinalNeighbors(max: maxPoint) {
-                guard canEnter(current, next) else { continue }
-                let newCost = current.history.count - initialHistory.count + calculateScore(next)
-                queue.enqueue(Path(point: next, history: current.history + directionString(from: current.point, to: next)), priority: newCost)
+        for (door, move) in zip(doors, moves) where isOpen(door) {
+            let next = room.point.moved(move.direction)
+            if next.isValid(max: Point(Day17.size, Day17.size)) {
+                rooms.append(Room(point: next, path: room.path + String(move.letter)))
             }
         }
-        
-        return "-1"
+
+        return rooms
     }
-    
-    func dijkstraLongest(start: Point, end: Point, maxPoint: Point, initialHistory: String, calculateScore: (Point) -> Int, canEnter: (Path, Point) -> Bool) -> String {
-        let queue = PriorityQueue<Path>()
-        queue.enqueue(Path(point: start, history: initialHistory), priority: 0)
-        var last = ""
-        
-        // calculate shortest path
-        while !queue.isEmpty {
-            // Using a priority queue means we always pick the next cheapest value
-            let current = queue.dequeue()!
-            if current.point == end {
-                last = String(current.history.suffix(current.history.count - initialHistory.count))
-                continue
-            }
-            
-            for next in current.point.cardinalNeighbors(max: maxPoint) {
-                guard canEnter(current, next) else { continue }
-                let newCost = current.history.count - initialHistory.count + calculateScore(next)
-                queue.enqueue(Path(point: next, history: current.history + directionString(from: current.point, to: next)), priority: newCost)
-            }
-        }
-        
-        return last
+
+    /// Doors are open for the hex digits `b` through `f`.
+    func isOpen(_ digit: Character) -> Bool {
+        "bcdef".contains(digit)
     }
 }

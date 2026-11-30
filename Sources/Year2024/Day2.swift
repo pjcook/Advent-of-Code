@@ -1,134 +1,55 @@
-import Foundation
 import StandardLibraries
 
+/// Day 2: Red-Nosed Reports.
+///
+/// Each line is a report of levels. A report is safe when the levels are all increasing or all
+/// decreasing and each step is between 1 and 3. Part 2 adds the Problem Dampener: a report is also
+/// safe if removing any single level makes it safe. Reports are short, so part 2 simply tries
+/// every removal.
 public struct Day2 {
     public init() {}
-    
+
+    /// Part 1: the number of reports that are safe as they stand.
     public func part1(_ input: [String]) -> Int {
-        let results = parse(input)
-        var sum = 0
-        
-        for result in results {
-            sum += isValidSequence(result, hasFaultTolerance: false) ? 1 : 0
-        }
-        
-        return sum
+        parse(input).count { isValidSequence($0, hasFaultTolerance: false) }
     }
-    
+
+    /// Part 2: the number of reports that are safe, allowing one level to be removed.
     public func part2(_ input: [String]) -> Int {
-        let results = parse(input)
-        var sum = 0
-        
-        for result in results {
-            sum += isValidSequence(result, hasFaultTolerance: true) ? 1 : 0
-        }
-        
-        return sum
+        parse(input).count { isValidSequence($0, hasFaultTolerance: true) }
     }
 }
 
 extension Day2 {
-    public func part2_validation(_ input: [String], _ input2: [String]) -> Int {
-        let results = parse(input)
-        let results2 = parse(input2)
-        var sum = 0
-        
-        for item in results {
-            let result = isValidSequence(item, hasFaultTolerance: true)
-            if !result,
-                results2.contains(item) {
-                print(item)
-            }
-            sum += result ? 1 : 0
-        }
-        
-        return sum
-    }
-    
-    enum Direction {
-        case unknown, up, down
-    }
-    
-    func checkFaultTolerance(_ list: [Int], index: Int) -> Bool {
-        var list1 = list
-        var list2 = list
-        list1.remove(at: index-1)
-        list2.remove(at: index)
-        if isValidSequence(list1, hasFaultTolerance: false) {
-            return true
-        }
-        if list1 != list2, isValidSequence(list2, hasFaultTolerance: false) {
-            return true
-        }
-        
-        for i in (0..<list.count) {
-            var list3 = list
-            list3.remove(at: i)
-            if isValidSequence(list3, hasFaultTolerance: false) {
-                return true
-            }
-        }
-        
-        return false
-    }
-    
+    /// Whether a report is safe.
+    ///
+    /// A report is strictly monotonic with steps of 1...3 exactly when every adjacent difference
+    /// has the same sign as the first and a magnitude of 1...3. With fault tolerance, a report
+    /// that fails is retried with each level removed in turn.
     public func isValidSequence(_ list: [Int], hasFaultTolerance: Bool) -> Bool {
-        var direction: Direction = .unknown
-        var last = list.first!
-        var failed = false
-        
-        for i in (1...list.count-1) {
-            let value = list[i]
-            if direction == .unknown {
-                if last < value {
-                    direction = .up
-                } else {
-                    direction = .down
-                }
-            }
-            
-            if !(1...3).contains(abs(last - value)) {
-                if hasFaultTolerance, checkFaultTolerance(list, index: i) {
-                    return true
-                }
-                failed = true
-                break
-            }
-            
-            switch direction {
-            case .up:
-                if last < value {
-                    last = value
-                    continue
-                }
-            case .down:
-                if last > value {
-                    last = value
-                    continue
-                }
-            default:
-                break
-            }
-            
-            if hasFaultTolerance, checkFaultTolerance(list, index: i) {
-                return true
-            }
+        if isSafe(list) { return true }
+        guard hasFaultTolerance else { return false }
 
-            failed = true
-            break
+        return list.indices.contains { index in
+            var dampened = list
+            dampened.remove(at: index)
+            return isSafe(dampened)
         }
-        
-        return !failed
     }
-    
-    func parse(_ input: [String]) -> [[Int]] {
-        var results = [[Int]]()
-        
-        for line in input {
-            let components = line.components(separatedBy: " ").map({ Int($0)! })
-            results.append(components)
+
+    /// Whether the steps between levels are all of the same sign and between 1 and 3 in size.
+    private func isSafe(_ list: [Int]) -> Bool {
+        guard list.count > 1 else { return true }
+        let isIncreasing = list[1] > list[0]
+
+        return zip(list, list.dropFirst()).allSatisfy { current, next in
+            let step = isIncreasing ? next - current : current - next
+            return (1...3).contains(step)
         }
-        
-        return results
+    }
+
+    func parse(_ input: [String]) -> [[Int]] {
+        input.map { line in line.split(separator: " ").compactMap { Int($0) } }
+            .filter { !$0.isEmpty }
     }
 }

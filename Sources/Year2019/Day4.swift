@@ -1,69 +1,46 @@
-//
-//  Day4.swift
-//  Year2019
-//
-//  Created by PJ COOK on 04/12/2019.
-//  Copyright © 2019 Software101. All rights reserved.
-//
-
-import Foundation
-
+/// Day 4: Secure Container.
+///
+/// Counts passwords in a range that satisfy some rules: the digits never decrease from left to
+/// right, and the password contains a group of adjacent matching digits. Brute force is fine
+/// because the range holds only a few hundred thousand numbers.
 public struct VenusPasswordCalculator {
     public init() {}
-    
+
+    /// How many numbers in `min...max` are valid passwords.
     public func howManyValidPasswordsInRange(min: Int, max: Int) -> Int {
-        var count = 0
-        
-        for i in min...max {
-            if isValidPassword(input: i) { count += 1 }
-        }
-        
-        return count
+        (min...max).count { isValidPassword(input: $0) }
     }
-    
+
+    /// Whether `input` is a valid password: digits never decrease and one digit appears in a
+    /// group of exactly two.
+    ///
+    /// Because the digits are sorted, equal digits are always adjacent, so checking the sorted
+    /// order first lets the group check simply look at run lengths.
     public func isValidPassword(input: Int) -> Bool {
-        let password = String(input)
-        let characters = password.compactMap { $0 }
+        let characters = Array(String(input))
         guard characters == characters.sorted() else { return false }
-        
+
         return hasOnlyTwoAdjacentIntegers(characters)
     }
-    
-    public func hasOnlyTwoAdjacentIntegers(_ characters: [String.Element]) -> Bool {
-        var hasDouble = false
-        let count = characters.count
-        var ignoreCharacter: Character? = nil
 
-        for i in 0..<count-1 {
-            if ignoreCharacter != characters[i], characters[i] == characters[i+1] {
-                if i+2 <= count-1, characters[i] == characters[i+2] {
-                    ignoreCharacter = characters[i]
-                } else {
-                    hasDouble = true
-                    break
-                }
+    /// Whether some digit appears in a run of exactly two (part 2's stricter rule).
+    ///
+    /// A run of three or more equal digits does not count on its own, but a number such as
+    /// `111122` is still valid because the `22` is a pair.
+    public func hasOnlyTwoAdjacentIntegers(_ characters: [Character]) -> Bool {
+        var runLength = 0
+        var previous: Character?
+
+        for character in characters {
+            if character == previous {
+                runLength += 1
+            } else {
+                if runLength == 2 { return true }
+                previous = character
+                runLength = 1
             }
         }
 
-        return hasDouble
+        return runLength == 2
     }
-    
-//    func hasOnlyTwoAdjacentIntegersDaniel(_ input: Int) -> Bool {
-//        var value = Character("-")
-//        var count = 1
-//        
-//        for character in String(input) {
-//            if character == value {
-//                count += 1
-//                continue
-//            }
-//            
-//            if count == 2 { return true }
-//            
-//            value = character
-//            count = 1
-//        }
-//        
-//        return count == 2
-//    }
 }

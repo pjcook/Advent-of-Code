@@ -1,84 +1,57 @@
-import Foundation
 import StandardLibraries
 
+/// Day 3: Lobby.
+///
+/// Each line is a bank of batteries, one digit of joltage per battery. Turning on exactly `count`
+/// batteries gives a joltage made of their digits in order, and the answer is the sum over all
+/// banks of the largest joltage possible.
 public struct Day3 {
     public init() {}
 
+    /// Part 1: the total of the best two-battery joltage of each bank.
     public func part1(_ input: [String]) -> Int {
-        parse(input)
-            .map { findLargestJoltage(input: $0, count: 2) }
-            .reduce(0, +)
+        totalJoltage(of: input, batteries: 2)
     }
 
+    /// Part 2: the total of the best twelve-battery joltage of each bank.
     public func part2(_ input: [String]) -> Int {
-        parse(input)
-            .map { findLargestJoltage(input: $0, count: 12) }
-            .reduce(0, +)
+        totalJoltage(of: input, batteries: 12)
     }
 
-    struct Info {
-        let value: Int
-        let index: Int
+    private func totalJoltage(of input: [String], batteries: Int) -> Int {
+        parse(input).reduce(0) { $0 + largestJoltage(of: $1, batteries: batteries) }
     }
-}
 
-extension Day3 {
-    func findLargestJoltage(input: [Int], count: Int) -> Int {
-        var values = [Info]()
-        var indexesToIgnore = [Int]()
-        var lowestIndex = 0
+    /// The largest number that can be made from `batteries` digits of `bank`, kept in order.
+    ///
+    /// This is greedy. A bigger leading digit always beats anything that follows, so pick the
+    /// largest digit that still leaves enough digits after it to fill the remaining places. Take
+    /// the earliest such digit when there is a tie, since that leaves the most choice for later
+    /// places. Then repeat for the next place, searching only after the digit just chosen.
+    private func largestJoltage(of bank: [Int], batteries: Int) -> Int {
+        guard bank.count >= batteries else { return 0 }
 
-        // Find the index of the first largest value at a valid index
-        let range = lowestIndex..<input.count - count + 1
-        let initialInfo = findLargestInRange(input: input, range: range, ignoringIndexes: [])
-        values.append(initialInfo)
-        indexesToIgnore.append(initialInfo.index)
-        lowestIndex = initialInfo.index
+        var joltage = 0
+        var searchStart = 0
 
-        // Calculate the remaining values
-        while values.count < count {
-            let range = lowestIndex..<input.count - count + 1 + values.count
-            let info = findLargestInRange(input: input, range: range, ignoringIndexes: indexesToIgnore)
-            let stillNeed = count - 1 - values.count + indexesToIgnore.filter { $0 > lowestIndex }.count
-            let lastIndex = input.count - stillNeed
+        for remaining in stride(from: batteries, to: 0, by: -1) {
+            // The last position a digit can sit in while leaving `remaining - 1` digits after it.
+            let lastCandidate = bank.count - remaining
+            var best = searchStart
 
-            if info.index <= lastIndex {
-                lowestIndex = info.index
+            for index in searchStart...lastCandidate where bank[index] > bank[best] {
+                best = index
             }
 
-            values.append(info)
-            indexesToIgnore.append(info.index)
+            joltage = joltage * 10 + bank[best]
+            searchStart = best + 1
         }
 
-        // Convert results to value
-        return Int(values
-            .sorted(by: { $0.index < $1.index })
-            .map { $0.value }
-            .map(String.init)
-            .joined()
-        )!
+        return joltage
     }
 
-    func findLargestInRange(input: [Int], range: Range<Int>, ignoringIndexes: [Int]) -> Info {
-        var largest = 0
-        var largestIndex = range.lowerBound
-
-        for i in range where !ignoringIndexes.contains(i) {
-            if input[i] > largest {
-                largest = input[i]
-                largestIndex = i
-                if largest == 9 {
-                    break   // exit early, can't get any higher, excessive optimisation that makes 0.0001s difference to part 2
-                }
-            }
-        }
-
-        return Info(value: largest, index: largestIndex)
-    }
-
-    func parse(_ input: [String]) -> [[Int]] {
-        input.map { line in
-            line.compactMap { Int(String($0)) }
-        }
+    /// Converts each line into its digits.
+    private func parse(_ input: [String]) -> [[Int]] {
+        input.map { $0.compactMap(\.wholeNumberValue) }
     }
 }

@@ -1,79 +1,53 @@
-//
-//  Day8.swift
-//  Year2019
-//
-//  Created by PJ COOK on 08/12/2019.
-//  Copyright © 2019 Software101. All rights reserved.
-//
-
 import Foundation
 
-// https://www.hackingwithswift.com/example-code/language/how-to-split-an-array-into-chunks
+/// Day 8: Space Image Format.
+///
+/// The image is a long string of digits split into equally sized layers stacked front to back.
+/// Digit 0 is black, 1 is white and 2 is transparent.
+
 extension Array {
+    /// Splits the array into consecutive chunks of `size` elements; the last may be shorter.
     func chunked(into size: Int) -> [[Element]] {
-        return stride(from: 0, to: count, by: size).map {
+        stride(from: 0, to: count, by: size).map {
             Array(self[$0 ..< Swift.min($0 + size, count)])
         }
     }
 }
 
-extension Collection {
-    /// Splits into an array of subsequences each with the given length.
-    ///
-    /// - Parameter length: Length of each subsequence of the returned array.
-    public func split(length: Int) -> [SubSequence] {
-        stride(from: 0, to: count, by: length).map {
-            let lower = index(startIndex, offsetBy: $0)
-            let upper = index(lower, offsetBy: length)
-            return self[lower..<upper]
-        }
-    }
-}
-
+/// Part 1: the checksum of the layer with the fewest zeros.
+///
+/// Splits the digits into layers of `width * height` pixels, finds the layer containing the fewest
+/// `0` digits (a corruption check) and multiplies its count of `1` digits by its count of `2` digits.
 public func decodeImageFindMultiplier(_ data: String, size: CGSize) -> Int {
     let layers = data.compactMap { Int(String($0)) }.chunked(into: Int(size.width * size.height))
-    var selectedLayer = [Int]()
-    var zeroCount = Int.max
-    
-    for layer in layers {
-        let count = layer.filter { $0 == 0 }.count
-        if count < zeroCount {
-            zeroCount = count
-            selectedLayer = layer
-        }
-    }
-    
-    let count1 = selectedLayer.filter { $0 == 1 }.count
-    let count2 = selectedLayer.filter { $0 == 2 }.count
-    return count1 * count2
+
+    guard let selectedLayer = layers.min(by: { zeroCount($0) < zeroCount($1) }) else { return 0 }
+
+    return selectedLayer.count { $0 == 1 } * selectedLayer.count { $0 == 2 }
 }
 
-public func renderImage(_ data: String, size: CGSize) {
-    let layers = data.compactMap { Int(String($0)) }.chunked(into: Int(size.width * size.height))
-    var finalImageData = [Int]()
-    
-    for i in 0..<Int(size.width * size.height) {
-        var found = false
-        for layer in layers {
-            if [0,1].contains(layer[i]) {
-                finalImageData.append(layer[i])
-                found = true
-                break
-            }
-        }
-        if !found { finalImageData.append(2) }
+/// Part 2: decodes the image by looking down through the layers, and prints it.
+///
+/// Each pixel takes the first non-transparent value found from the front layer backwards. The
+/// result is printed as a block of white and black squares (the puzzle answer is the letters
+/// that appear), and returned as one string per row.
+@discardableResult
+public func renderImage(_ data: String, size: CGSize) -> [String] {
+    let width = Int(size.width)
+    let layers = data.compactMap { Int(String($0)) }.chunked(into: width * Int(size.height))
+
+    let pixels = (0..<(width * Int(size.height))).map { index in
+        layers.lazy.map { $0[index] }.first { $0 != 2 } ?? 2
     }
-    
-    let imageData = finalImageData.chunked(into: Int(size.width))
-    for rowData in imageData {
-        var row = ""
-        for x in 0..<rowData.count {
-            if rowData[x] == 1 {
-                row += "◻️"
-            } else {
-                row += "◼️"
-            }
-        }
-        print("\(row)")
+
+    let rows = pixels.chunked(into: width).map { row in
+        row.map { $0 == 1 ? "◻️" : "◼️" }.joined()
     }
+    rows.forEach { print($0) }
+    return rows
+}
+
+/// The number of `0` pixels in `layer`.
+private func zeroCount(_ layer: [Int]) -> Int {
+    layer.count { $0 == 0 }
 }

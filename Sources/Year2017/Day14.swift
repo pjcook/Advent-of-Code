@@ -1,59 +1,58 @@
-//
-//
-//  File.swift
-//
-//
-//  Created by PJ on 26/11/2022.
-//
-
-import Foundation
 import StandardLibraries
 
+/// Day 14: Disk Defragmentation.
+///
+/// The input is a key that, combined with each row number, is run through the Knot Hash from
+/// day 10 to describe the used squares of a 128 by 128 disk: each hexadecimal digit of a row's
+/// hash is four squares, where a set bit is a used square. Part 1 counts used squares and part 2
+/// counts regions, which are groups of used squares that touch horizontally or vertically.
 public struct Day14 {
     public init() {}
-    
+
+    private static let size = 128
+
+    /// Part 1: the number of used squares on the disk.
     public func part1(_ input: String) -> Int {
-        var count = 0
-        
-        for i in 0...127 {
-            let key = input + "-" + String(i)
-            let knot = key.knotHash()
-            let binary = knot.map(String.init).compactMap({ Int($0, radix: 16)?.binary })
-            count += binary.reduce(0) { $0 + $1.reduce(0) { $0 + Int(String($1))! } }
-        }
-        
-        return count
+        usedSquares(for: input).count
     }
-    
+
+    /// Part 2: the number of separate regions of used squares.
+    ///
+    /// Squares are taken one at a time. A square that is not yet part of a region starts a new
+    /// one, and a flood fill from it finds every square connected to it, which are then removed
+    /// from the pool of unassigned squares.
     public func part2(_ input: String) -> Int {
-        var grid = Grid<String>(size: Point(128, 128), fill: ".")
-        
-        for y in 0...127 {
-            let key = input + "-" + String(y)
-            let knot = key.knotHash()
-            let binary = knot.map(String.init).compactMap({ Int($0, radix: 16)?.binary(padLength: 4) }).joined()
-            for x in 0...127 {
-                grid[Point(x,y)] = String(binary[x])
-            }
-        }
-        
-        var points: Set<Point> = Set(grid.points(for: "1"))
+        let used = usedSquares(for: input)
+        var unassigned = used
         var regions = 0
-        
-        while points.isEmpty == false {
-            var queue = [points.removeFirst()]
-            while queue.isEmpty == false && points.isEmpty == false {
-                let point = queue.removeFirst()
-                for p in point.cardinalNeighbors(max: grid.bottomRight) {
-                    if points.contains(p) {
-                        points.remove(p)
-                        queue.append(p)
-                    }
-                }
+
+        while let square = unassigned.first {
+            let region = BreadthFirstSearch.reachable(from: square) { point in
+                [point.up(), point.down(), point.left(), point.right()].filter(used.contains)
             }
+            unassigned.subtract(region)
             regions += 1
         }
-        
+
         return regions
+    }
+
+    /// The positions of every used square on the disk.
+    ///
+    /// Each digit of a row's hash is split into its four bits, most significant first, so digit
+    /// `d` of the row covers the columns `4d ..< 4d + 4`.
+    private func usedSquares(for key: String) -> Set<Point> {
+        var used = Set<Point>()
+
+        for row in 0..<Self.size {
+            let hash = "\(key)-\(row)".knotHash()
+            for (digitIndex, digit) in hash.compactMap(\.hexDigitValue).enumerated() {
+                for bit in 0..<4 where digit & (8 >> bit) != 0 {
+                    used.insert(Point(digitIndex * 4 + bit, row))
+                }
+            }
+        }
+
+        return used
     }
 }

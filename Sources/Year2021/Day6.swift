@@ -1,41 +1,47 @@
-import Foundation
-import StandardLibraries
-
+/// Day 6: Lanternfish.
+///
+/// Each lanternfish has a timer counting down the days until it spawns a new fish. A fish that
+/// has just spawned resets to 6, and the new fish starts at 8. The answer is how many fish exist
+/// after a number of days.
 public struct Day6 {
     public init() {}
-    
-    /*
-     Naive brute force solution, just use Part 2 solution for both solutions
-     */
+
+    /// Part 1 (brute force): simulates every fish individually.
+    ///
+    /// This works for 80 days but the population doubles roughly every 7 days, so it is far too
+    /// slow and large for 256 days; `part2` handles both.
     public func part1(_ input: [Int], days: Int) -> Int {
         var fishes = input
-        for _ in (0..<days) {
+        for _ in 0..<days {
+            // Fish appended during the day are not visited until tomorrow because `enumerated`
+            // iterates over a copy of the array.
             for (index, fish) in fishes.enumerated() {
-                let timer = fish - 1
-                fishes[index] = timer
-                if timer == -1 {
-                    fishes.append(8)
+                if fish == 0 {
                     fishes[index] = 6
+                    fishes.append(8)
+                } else {
+                    fishes[index] = fish - 1
                 }
             }
         }
         return fishes.count
     }
-    
-    /*
-     There are 8 days, but the first day is zero, so there needs to be 9 positions to map the fish growth.
-     
-     You can cycle the fish in an array by dropping the first element, copying all the fish from that to position 6 (because existing fish take 6 days to spawn), and appending the same value at the end (effectively day 8)
-     */
+
+    /// Part 2: counts how many fish have each timer value instead of tracking each fish.
+    ///
+    /// Timers run from 0 to 8, so nine counters are enough. Each day every counter moves one place
+    /// towards zero: the fish with timer 0 (`value`) reset to 6, joining those that were at 7, and
+    /// the same number of newborns appear at 8.
     public func part2(_ input: [Int], days: Int) -> Int {
         var fishes = Array(repeating: 0, count: 9)
-        for i in input {
-            fishes[i] = fishes[i] + 1
+        for timer in input {
+            fishes[timer] += 1
         }
-        for _ in (0..<days) {
-            let value = fishes.removeFirst()
-            fishes[6] = fishes[6] + value
-            fishes.append(value)
+
+        for _ in 0..<days {
+            let spawning = fishes.removeFirst()
+            fishes[6] += spawning
+            fishes.append(spawning)
         }
         return fishes.reduce(0, +)
     }

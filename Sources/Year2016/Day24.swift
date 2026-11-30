@@ -1,44 +1,44 @@
-//
-//
-//  File.swift
-//  
-//
-//  Created by PJ on 26/11/2022.
-//
-
 import Algorithms
-import Foundation
 import StandardLibraries
 
+/// Day 24: Air Duct Spelunking.
+///
+/// A robot must visit every numbered location in a maze. This is a travelling salesman problem
+/// on at most eight locations, solved in two steps: breadth first search from each location gives
+/// the walking distance between every pair, then every visiting order is tried against those
+/// distances, which is cheap for so few locations.
 public struct Day24 {
     public init() {}
-    
+
+    /// The length of the shortest route that starts at `0` and visits every other number,
+    /// returning to `0` at the end when `shouldReturn` is true (part 2).
     public func part1(_ input: [String], shouldReturn: Bool) -> Int {
         let grid = Grid<String>(input)
-        let start = grid.point(for: "0")!
-        let pointsToReach = (0...9).compactMap({ grid.point(for: "\($0)") })
-        var distances = [[Point]: Int]()
-        for p1 in pointsToReach {
-            for p2 in pointsToReach {
-                guard p1 != p2, distances[[p1, p2]] == nil else { continue }
-                let distance = grid.dijkstra(start: p1, end: p2, calculateScore: { _ in 1}, canEnter: { grid[$0] != "#" })
-                distances[[p1, p2]] = distance
-                distances[[p2, p1]] = distance
+        let size = Point(grid.columns, grid.rows)
+        let locations = (0...9).compactMap { grid.point(for: "\($0)") }
+        guard let start = grid.point(for: "0") else { return -1 }
+
+        // distances[a][b] is the walking distance between locations[a] and locations[b].
+        let distances = locations.map { origin in
+            let reachable = BreadthFirstSearch.distances(from: origin) { point in
+                [point.up(), point.down(), point.left(), point.right()].filter {
+                    $0.isValid(max: size) && grid[$0] != "#"
+                }
             }
+            return locations.map { reachable[$0] ?? Int.max }
         }
-        
-        var smallest = Int.max
-        for x in pointsToReach.permutations() where x.first! == start {
-            var distance = 0
-            for i in 1..<x.count {
-                distance += distances[[x[i - 1], x[i]]]!
-            }
-            if shouldReturn {
-                distance += distances[[x.last!, start]]!
-            }
-            smallest = min(distance, smallest)
+
+        guard let startIndex = locations.firstIndex(of: start) else { return -1 }
+        let others = locations.indices.filter { $0 != startIndex }
+        var shortest = Int.max
+
+        for order in others.permutations() {
+            var stops = [startIndex] + order
+            if shouldReturn { stops.append(startIndex) }
+            let length = zip(stops, stops.dropFirst()).reduce(0) { $0 + distances[$1.0][$1.1] }
+            shortest = min(shortest, length)
         }
-        
-        return smallest
+
+        return shortest
     }
 }

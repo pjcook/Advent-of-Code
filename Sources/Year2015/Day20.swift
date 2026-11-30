@@ -1,6 +1,10 @@
-import Foundation
 import StandardLibraries
 
+/// Day 20: Infinite Elves and Infinite Houses.
+///
+/// Elf number `n` visits every `n`th house and leaves presents at each. The puzzle asks for the
+/// first house to get a given number of presents. Rather than factorising each house number, the
+/// total for every house is built up by letting each elf add its presents in turn (a sieve).
 public struct Day20 {
     public init() {}
     

@@ -1,147 +1,125 @@
-//
-//  Day12.swift
-//  Year2019
-//
-//  Created by PJ COOK on 11/12/2019.
-//  Copyright © 2019 Software101. All rights reserved.
-//
-
-import Foundation
 import StandardLibraries
 
-extension Vector {
-    public var sumOfAbsoluteValues: Int {
-        return abs(x) + abs(y) + abs(z)
+/// Day 12: The N-Body Problem.
+///
+/// Four moons pull on each other. Each step, every pair of moons nudges each other's velocity by
+/// one unit along each axis towards the other (`gravity`), then every moon moves by its velocity.
+/// Part 1 asks for the system's total energy after a number of steps; part 2 for how many steps
+/// pass before the whole system returns to a state it has been in before.
+
+public extension Vector {
+    /// `abs(x) + abs(y) + abs(z)`.
+    var sumOfAbsoluteValues: Int {
+        abs(x) + abs(y) + abs(z)
     }
 }
 
+/// Parses a moon position such as `<x=-1, y=0, z=2>`.
 public func parseMoonInput(_ input: String) -> Vector {
-    var input = input
-    _ = input.removeFirst()
-    _ = input.removeLast()
-    let parts = input.split(separator: ",")
-    var values = [Int]()
-    for part in parts {
-        values.append(Int(String(part.split(separator: "=")[1])) ?? 0)
-    }
+    let values = input.dropFirst().dropLast()
+        .split(separator: ",")
+        .map { Int($0.split(separator: "=")[1]) ?? 0 }
     return Vector(x: values[0], y: values[1], z: values[2])
 }
 
+/// Parses one moon position per line.
 public func parseMoonInput(_ input: [String]) -> [Vector] {
-    var moons = [Vector]()
-    for item in input {
-        moons.append(parseMoonInput(item))
-    }
-    return moons
+    input.map { parseMoonInput($0) }
 }
 
-public class Moon: Hashable, CustomDebugStringConvertible {
+/// A moon with a position and velocity in 3D space.
+public final class Moon: Hashable {
     public let startPosition: Vector
     public var position: Vector
     public var velocity = Vector.zero
+    /// The other moons that pull on this one.
     public var otherMoons = [Moon]()
-    public var nextVelocity = Vector.zero
-    
+
     public init(_ startPosition: Vector) {
         self.startPosition = startPosition
         position = startPosition
     }
-    
-    public func calculateNextVelocity() {
-        var x = 0
-        var y = 0
-        var z = 0
-        
-        for om in otherMoons {
-            x += calculateVelocity(a: position.x, b: om.position.x)
-            y += calculateVelocity(a: position.y, b: om.position.y)
-            z += calculateVelocity(a: position.z, b: om.position.z)
+
+    /// Changes this moon's velocity by one unit per axis towards (or away from) each other moon.
+    ///
+    /// Only positions are read here, so every moon must have its velocity updated before any moon
+    /// moves; otherwise a moon would react to where another moon is *after* it has moved.
+    public func applyGravity() {
+        var change = Vector.zero
+        for other in otherMoons {
+            change = change + Vector(
+                x: (other.position.x - position.x).signum(),
+                y: (other.position.y - position.y).signum(),
+                z: (other.position.z - position.z).signum()
+            )
         }
-        
-        nextVelocity = Vector(x: x, y: y, z: z) + velocity
+        velocity = velocity + change
     }
-    
-    public func calculateVelocity(a: Int, b: Int) -> Int {
-        if a > b { return -1 }
-        if a < b { return 1 }
-        return 0
+
+    /// Moves the moon by its velocity.
+    public func move() {
+        position = position + velocity
     }
-    
-    public func applyNextVelocity() {
-        position = position + nextVelocity
-        velocity = nextVelocity
-        nextVelocity = .zero
-    }
-    
-    public var debugDescription: String {
-        return "\(position):\(velocity)\n"
-    }
-    
+
     public static func == (lhs: Moon, rhs: Moon) -> Bool {
         lhs.startPosition == rhs.startPosition
     }
-    
+
     public func hash(into hasher: inout Hasher) {
         hasher.combine(startPosition)
     }
 }
 
+/// Part 1: the total energy of the system after `steps` steps.
+///
+/// A moon's energy is its potential energy (sum of absolute position values) times its kinetic
+/// energy (sum of absolute velocity values); the system's energy is the sum over all moons.
 public func processPositions(moons: [Moon], numberOfSteps steps: Int) -> Int {
     for _ in 0..<steps {
-        _ = moons.map { $0.calculateNextVelocity() }
-        _ = moons.map { $0.applyNextVelocity() }
+        moons.forEach { $0.applyGravity() }
+        moons.forEach { $0.move() }
     }
     return moons.reduce(0) { $0 + ($1.position.sumOfAbsoluteValues * $1.velocity.sumOfAbsoluteValues) }
 }
 
-public struct SetData: Hashable, Equatable {
-    public let position: Int
-    public let velocity: Int
-}
-
-fileprivate func calculateSetData(_ moons: [Moon], _ xDict: inout [Moon : SetData], _ yDict: inout [Moon : SetData], _ zDict: inout [Moon : SetData], _ xSet: inout Set<[Moon : SetData]>, _ ySet: inout Set<[Moon : SetData]>, _ zSet: inout Set<[Moon : SetData]>) {
-    moons.forEach {
-        xDict[$0] = SetData(position: $0.position.x, velocity: $0.velocity.x)
-        yDict[$0] = SetData(position: $0.position.y, velocity: $0.velocity.y)
-        zDict[$0] = SetData(position: $0.position.z, velocity: $0.velocity.z)
-    }
-    
-    xSet.insert(xDict)
-    ySet.insert(yDict)
-    zSet.insert(zDict)
-}
-
+/// Part 2: the number of steps until the system first repeats a previous state.
+///
+/// The key insight is that the x, y and z axes never influence each other: gravity along x depends
+/// only on x positions. So each axis is an independent system with its own cycle length, and the
+/// whole system repeats when all three cycles line up, which is the lowest common multiple of the
+/// three periods. Simulating the whole system until it repeats would take trillions of steps.
+///
+/// Each axis' system is also reversible (the previous state can always be worked out from the
+/// current one), so the first state to repeat is always the starting state, and the period is
+/// simply the number of steps until the axis returns to its start.
+///
+/// The moons are only read, not moved. `numberOfSteps` is not used: the search always runs until
+/// the cycles are found.
 public func findRepeatingOrbits(moons: [Moon], numberOfSteps steps: Int) -> Int {
-    var xSet = Set<[Moon: SetData]>()
-    var ySet = Set<[Moon: SetData]>()
-    var zSet = Set<[Moon: SetData]>()
-    
-    var xDict = [Moon: SetData]()
-    var yDict = [Moon: SetData]()
-    var zDict = [Moon: SetData]()
-    
-    calculateSetData(moons, &xDict, &yDict, &zDict, &xSet, &ySet, &zSet)
-    
-    var xSetCount: Int?
-    var ySetCount: Int?
-    var zSetCount: Int?
-    
-    while xSetCount == nil || ySetCount == nil || zSetCount == nil {
-        let xCount = xSet.count
-        let yCount = ySet.count
-        let zCount = zSet.count
-        
-        _ = moons.map { $0.calculateNextVelocity() }
-        _ = moons.map { $0.applyNextVelocity() }
-        
-        calculateSetData(moons, &xDict, &yDict, &zDict, &xSet, &ySet, &zSet)
-        
-        if xCount == xSet.count { xSetCount = xCount }
-        if yCount == ySet.count { ySetCount = yCount }
-        if zCount == zSet.count { zSetCount = zCount }
+    let periods = [\Vector.x, \Vector.y, \Vector.z].map { axis in
+        axisPeriod(of: moons.map { $0.position[keyPath: axis] })
     }
-    
-    guard let xCount = xSetCount, let yCount = ySetCount, let zCount = zSetCount else { return -1 }
-    
-    return lowestCommonMultiple(xCount, lowestCommonMultiple(yCount, zCount))
+    return lowestCommonMultiple(periods)
+}
+
+/// How many steps a one-dimensional system of moons takes to return to its starting positions
+/// and zero velocities.
+private func axisPeriod(of startPositions: [Int]) -> Int {
+    var positions = startPositions
+    var velocities = [Int](repeating: 0, count: positions.count)
+    var steps = 0
+
+    repeat {
+        for i in positions.indices {
+            for j in positions.indices {
+                velocities[i] += (positions[j] - positions[i]).signum()
+            }
+        }
+        for i in positions.indices {
+            positions[i] += velocities[i]
+        }
+        steps += 1
+    } while positions != startPositions || velocities.contains(where: { $0 != 0 })
+
+    return steps
 }

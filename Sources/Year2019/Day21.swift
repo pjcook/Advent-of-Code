@@ -1,74 +1,29 @@
-//
-//  Day21.swift
-//  Year2019
-//
-//  Created by PJ COOK on 01/01/2020.
-//  Copyright © 2020 Software101. All rights reserved.
-//
-
-import Foundation
 import StandardLibraries
 
-public final class Day21 {
+/// Day 21: Springdroid Adventure.
+///
+/// A springdroid walks along a corridor with holes in it. It can only jump (landing four tiles
+/// ahead) and is programmed with "springscript": boolean instructions (`AND`, `OR`, `NOT`) on
+/// sensor registers `A`-`D` (is there ground 1-4 tiles ahead; `E`-`I` extend to nine in run mode)
+/// and the writable registers `T` and `J`. If `J` is true at the end of the script, the droid
+/// jumps. The program ends with `WALK` or `RUN` to start the droid.
+///
+/// The scripts are worked out by hand and passed in by the caller. This class feeds the script to
+/// the droid as ASCII text, and reports the amount of hull damage the droid prints as the final,
+/// non-ASCII number if it makes it across.
+public struct Day21 {
     public init() {}
-    private let computer = Computer(forceWriteMode: false)
-    private var springScript = [Int]()
-    private var finished = false
-    private var isPart2 = false
-    private var row = ""
-    var finalOutput = 0
-    
-    public func part1(_ input: [Int], springScriptProgram: String) -> Int {
-        finished = false
-        isPart2 = false
-        computer.reset()
-        computer.delegate = self
-        computer.loadProgram(input)
-        springScript = convertSpringScript(springScriptProgram)
-        row = ""
-        finalOutput = 0
-        
-        while !finished {
-            computer.tick()
-        }
-        
-        return finalOutput
-    }
-    
-    private func convertSpringScript(_ program: String) -> [Int] {
-        program.compactMap {
-            if let ascii = $0.asciiValue {
-                return Int(ascii)
-            }
-            return nil
-        }
-    }
-}
 
-extension Day21: ComputerDelegate {
-    public func readInput(id: Int) -> Int {
-        guard !springScript.isEmpty else {
-            return -1
-        }
-        let value = springScript.removeFirst()
-        return value
-    }
-    
-    public func computerFinished(id: Int) {
-        finished = true
-    }
-    
-    public func processOutput(id: Int, value: Int) {
-        guard let asciiValue = value.toAscii() else {
-            print("OUTPUT:", value)
-            finalOutput = value
-            return
-        }
-        guard asciiValue != "\n" else {
-            print(row)
-            row = ""
-            return
-        }
-        row += asciiValue
+    /// Runs the springdroid with `springScriptProgram` and returns the hull damage reported.
+    ///
+    /// Everything the droid prints is ASCII (its prompts and a picture of where it fell) except
+    /// for the final damage number. That number is larger than any ASCII value, so the last
+    /// output above 127 is the answer. If the droid falls into a hole, only a picture is printed
+    /// and `0` is returned.
+    public func part1(_ input: [Int], springScriptProgram: String) -> Int {
+        let text = springScriptProgram.hasSuffix("\n") ? springScriptProgram : springScriptProgram + "\n"
+        let script = text.toAscii()
+        let outputs = IntcodeRunner(program: input).run(inputs: script)
+        return outputs.last { $0 > 127 } ?? 0
     }
 }

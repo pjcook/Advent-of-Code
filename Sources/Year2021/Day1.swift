@@ -1,76 +1,32 @@
-import Foundation
-import StandardLibraries
-
+/// Day 1: Sonar Sweep.
+///
+/// The sonar reports a depth measurement every step. Part 1 counts how often a measurement is
+/// deeper than the one before; part 2 does the same for the sum of a sliding window of three
+/// measurements.
 public struct Day1 {
     public init() {}
-    
-    /*
-     Count the number of times a depth measurement increases from the previous measurement. (There is no measurement before the first measurement.)
-     
-     199 (N/A - no previous measurement)
-     200 (increased)
-     208 (increased)
-     210 (increased)
-     200 (decreased)
-     207 (increased)
-     240 (increased)
-     269 (increased)
-     260 (decreased)
-     263 (increased)
-     */
-    public func part1(_ input: [Int]) -> Int {
-        var count = 0
-        // Start at position 1 (for a 0 based array) and look back at the previous value to compare to make sure you don't go out of bounds
-        for i in (1..<input.count) {
-            // Compare with the value in the previous array index
-            if input[i-1] < input[i] {
-                count += 1
-            }
-        }
-        return count
-    }
-    
-    /*
-     Consider sums of a three-measurement sliding window
-     
-     199  A
-     200  A B
-     208  A B C
-     210    B C D
-     200  E   C D
-     207  E F   D
-     240  E F G
-     269    F G H
-     260      G H
-     263        H
-     
-     In the above example, the sum of each three-measurement window is as follows:
 
-     A: 607 (N/A - no previous sum)
-     B: 618 (increased)
-     C: 618 (no change)
-     D: 617 (decreased)
-     E: 647 (increased)
-     F: 716 (increased)
-     G: 769 (increased)
-     H: 792 (increased)
-     
-     Your goal now is to count the number of times the sum of measurements in this sliding window increases from the previous sum.
-     */
+    /// Part 1: the number of measurements larger than the previous one.
+    ///
+    /// Pairing each value with its successor (`zip(input, input.dropFirst())`) gives every
+    /// adjacent comparison without any index arithmetic.
+    public func part1(_ input: [Int]) -> Int {
+        increases(in: input, windowSize: 1)
+    }
+
+    /// Part 2: the number of three-measurement window sums larger than the previous window sum.
     public func part2(_ input: [Int]) -> Int {
-        var count = 0
-        // Store the initial value
-        var prev = input[0] + input[1] + input[2]
-        // Start at position 3 (for a 0 based array) and look back at the previous value to compare to make sure you don't go out of bounds
-        for i in (3..<input.count) {
-            // Calculate the current 3 position window current index, current index - 1, current index - 2
-            let sum = input[i-2] + input[i-1] + input[i]
-            // Compare with the value in the previous array index
-            if prev < sum {
-                count += 1
-            }
-            prev = sum
-        }
-        return count
+        increases(in: input, windowSize: 3)
+    }
+
+    /// Counts how often a sliding-window sum increases.
+    ///
+    /// Two neighbouring windows of size `n` share all but one measurement, so comparing their sums
+    /// is the same as comparing the measurement leaving the window (`input[i - n]`) with the one
+    /// entering it (`input[i]`). That means no sums need to be calculated at all, and part 1 is
+    /// simply the case where the window size is 1.
+    private func increases(in input: [Int], windowSize: Int) -> Int {
+        guard input.count > windowSize else { return 0 }
+        return zip(input, input.dropFirst(windowSize)).count { $0 < $1 }
     }
 }

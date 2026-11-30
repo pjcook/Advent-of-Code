@@ -1,117 +1,83 @@
-import Foundation
 import StandardLibraries
 
+/// Day 14: Restroom Redoubt.
+///
+/// Robots move in straight lines at a constant velocity on a board that wraps around at its
+/// edges. Part 1 multiplies the robot counts of the four quadrants after 100 seconds, ignoring
+/// robots on the middle row and column. Part 2 asks when the robots first arrange themselves
+/// into a picture of a Christmas tree.
+///
+/// The puzzle never says what the tree looks like, so we search for a simple signature of any
+/// solid picture: a long unbroken horizontal run of robots, which random positions essentially
+/// never produce.
 public struct Day14 {
     public init() {}
-    
+
+    /// Part 1: the safety factor, the product of the robot counts in the four quadrants after
+    /// `iterations` seconds.
     public func part1(_ input: [String], boardSize: Point, iterations: Int) -> Int {
-        let robots = parse(input)
-        
-        for _ in (0..<iterations) {
-            for robot in robots {
-                robot.move(on: boardSize)
-            }
-        }
-        
-        var tl = 0
-        var tr = 0
-        var bl = 0
-        var br = 0
+        let positions = parse(input).map { $0.position(after: iterations, on: boardSize) }
         let halfWidth = boardSize.x / 2
         let halfHeight = boardSize.y / 2
-        
-        for robot in robots {
-            switch (robot.point.x, robot.point.y) {
-            case (0..<halfWidth, 0..<halfHeight):
-                tl += 1
-            case (halfWidth+1...boardSize.x, 0..<halfHeight):
-                tr += 1
-            case (0..<halfWidth, halfHeight+1...boardSize.y):
-                bl += 1
-            case (halfWidth+1...boardSize.x, halfHeight+1...boardSize.y):
-                br += 1
-            default:
-                continue
-            }
+        var quadrants = [Point: Int]()
+
+        for position in positions where position.x != halfWidth && position.y != halfHeight {
+            let quadrant = Point(position.x < halfWidth ? 0 : 1, position.y < halfHeight ? 0 : 1)
+            quadrants[quadrant, default: 0] += 1
         }
-        
-        return tl * tr * bl * br
+
+        return [Point(0, 0), Point(1, 0), Point(0, 1), Point(1, 1)]
+            .reduce(1) { $0 * quadrants[$1, default: 0] }
     }
-    
+
+    /// Part 2: the number of seconds until the robots form the tree.
+    ///
+    /// Each second every robot is moved and the set of positions is checked for a run of at least
+    /// 31 robots side by side. A run is only tested from robots whose left neighbour is empty, so
+    /// each run is examined once.
     public func part2(_ input: [String], boardSize: Point) -> Int {
         let robots = parse(input)
-        var i = 0
-        
+        var seconds = 0
+
         while true {
-            i += 1
+            seconds += 1
+            let positions = Set(robots.map { $0.position(after: seconds, on: boardSize) })
 
-            for robot in robots {
-                robot.move(on: boardSize)
+            let hasLongRun = positions.contains { start in
+                !positions.contains(Point(start.x - 1, start.y))
+                    && (1...30).allSatisfy { positions.contains(Point(start.x + $0, start.y)) }
             }
-            
-            // Looking for a row containing a run of at least 31 robots side by side.
-            let robotPositions = Set(robots.map(\.point))
-            if robotPositions.contains(where: { start in
-                !robotPositions.contains(Point(start.x - 1, start.y))
-                    && (1...30).allSatisfy { robotPositions.contains(Point(start.x + $0, start.y)) }
-            }) {
-                break
-            }
+            if hasLongRun { return seconds }
         }
-
-        var grid = Grid<String>(size: boardSize, fill: ".")
-        for robot in robots {
-            grid[robot.point] = "#"
-        }
-        grid.draw()
-
-        return i
     }
-    
-    final class Robot: Hashable {
-        static func == (lhs: Day14.Robot, rhs: Day14.Robot) -> Bool {
-            lhs.point == rhs.point && lhs.velocity == rhs.velocity
-        }
-        
-        func hash(into hasher: inout Hasher) {
-            var hasher = Hasher()
-            hasher.combine(point)
-            hasher.combine(velocity)
-        }
-        
-        var point: Point
+
+    /// A robot's starting position and constant velocity.
+    struct Robot: Hashable {
+        let point: Point
         let velocity: Point
-        
-        init(point: Point, velocity: Point) {
-            self.point = point
-            self.velocity = velocity
-        }
-        
-        func move(on board: Point) {
-            point = point + velocity
-            if point.isValid(max: board) { return }
-            
-            if point.x < 0 { point.x += board.x }
-            if point.x >= board.x { point.x -= board.x }
-            if point.y < 0 { point.y += board.y }
-            if point.y >= board.y { point.y -= board.y }
+
+        /// Where the robot is after `seconds`, wrapping around the board edges.
+        ///
+        /// Movement is linear, so no step-by-step simulation is needed: take the position
+        /// `p + v * seconds` modulo the board size (made non-negative for leftward movement).
+        func position(after seconds: Int, on board: Point) -> Point {
+            let x = (point.x + velocity.x * seconds) % board.x
+            let y = (point.y + velocity.y * seconds) % board.y
+            return Point(x < 0 ? x + board.x : x, y < 0 ? y + board.y : y)
         }
     }
 }
 
 extension Day14 {
+    private static let regex = try! RegularExpression(pattern: #"^p=(-?\d+),(-?\d+) v=(-?\d+),(-?\d+)$"#)
+
+    /// Reads lines such as `p=0,4 v=3,-3`.
     func parse(_ input: [String]) -> [Robot] {
-        var robots = [Robot]()
-        
-        for line in input {
-            // p=0,4 v=3,-3
-            let parts = line.split(separator: " ").map {
-                let values = $0.dropFirst(2).split(separator: ",").map { Int($0)! }
-                return Point(values[0], values[1])
-            }
-            robots.append(Robot(point: parts[0], velocity: parts[1]))
+        input.filter { !$0.isEmpty }.compactMap { line in
+            guard let match = try? Self.regex.match(line),
+                  let px = try? match.integer(at: 0), let py = try? match.integer(at: 1),
+                  let vx = try? match.integer(at: 2), let vy = try? match.integer(at: 3) else { return nil }
+            return Robot(point: Point(px, py), velocity: Point(vx, vy))
         }
-        
-        return robots
     }
 }

@@ -1,50 +1,40 @@
-//
-//
-//  File.swift
-//  
-//
-//  Created by PJ on 26/11/2022.
-//
-
-import Foundation
-
-public struct Day25 {
+/// Day 25: Clock Signal.
+///
+/// The input is an assembunny program that outputs a signal using the `out` instruction. The task
+/// is to find the lowest initial value of register `a` that makes it output `0, 1, 0, 1, ...`
+/// forever. Forever cannot be tested, so each candidate runs until it has output a long enough
+/// run of correctly alternating values (or breaks the pattern, which stops the computer early).
+public struct Day25: Sendable {
     public init() {}
-    
+
+    /// How many correct, alternating outputs are accepted as "forever".
+    private static let requiredOutputs = 100
+    /// A cap on instructions run per candidate, so candidates that never output do not hang.
+    private static let instructionLimit = 1_000_000
+
+    /// The lowest starting value for register `a` that produces the alternating clock signal.
     public func part1(_ input: [String]) -> Int {
         let computer = BunnyComputer()
         let program = Day12.parse(input)
-        var i = 0
-        var toggle = false
-        var count = 0
-        var maxCount = 0
-        
-        func checkOutput(out: Int) -> Bool {
-            if (toggle ? 1 : 0) == out {
-                count += 1
-                toggle.toggle()
-                maxCount = max(maxCount, count)
-                return true
-            } else {
-                return false
-            }
-        }
-        
-        computer.connectOutput(to: checkOutput)
-        
-        while count < 100 {
-            computer.reset(a: i)
-            computer.execute(program: program, with: 1000000)
-            
-            if count > 100 {
-                return i
+
+        for candidate in 0... {
+            var expected = 0
+            var outputs = 0
+
+            // Returning false tells the computer to stop as soon as the pattern is broken (or complete).
+            computer.connectOutput { value in
+                guard value == expected else { return false }
+                expected = 1 - expected
+                outputs += 1
+                return outputs < Day25.requiredOutputs
             }
 
-            toggle = false
-            count = 0
-            i += 1
+            computer.reset(a: candidate)
+            computer.execute(program: program, with: Day25.instructionLimit)
+
+            if outputs >= Day25.requiredOutputs { return candidate }
         }
-        
+
         return -1
     }
 }

@@ -1,68 +1,47 @@
-//
-//  Day2.swift
-//  Year2018
-//
-//  Created by PJ COOK on 06/12/2019.
-//  Copyright © 2019 Software101. All rights reserved.
-//
+/// Day 2: Inventory Management System.
+///
+/// Part 1 is a checksum: the number of box IDs containing some letter exactly twice multiplied by
+/// the number containing some letter exactly three times. Part 2 finds the two IDs that differ in
+/// exactly one position and returns the letters they have in common.
 
-import Foundation
-
+/// Part 1: (IDs with a doubled letter) x (IDs with a tripled letter).
+///
+/// Each ID is reduced to a count per letter; an ID contributes at most once to each total no
+/// matter how many letters repeat that often.
 public func calculateChecksum(_ data: [String]) -> Int {
-    func disassembleString(_ input: String) -> [Character:Int] {
-        var input = input
-        var output = [Character:Int]()
-        while !input.isEmpty {
-            let value = input.removeLast()
-            output[value] = (output[value, default: 0]) + 1
-        }
-        return output
+    let letterCounts = data.map { id in
+        id.reduce(into: [Character: Int]()) { counts, letter in counts[letter, default: 0] += 1 }
     }
-    
-    func count(_ count: Int, _ input: [Character:Int]) -> Int {
-        return input.first { $0.value == count } != nil ? 1 : 0
-    }
-    
-    let dissassembled = data.map { disassembleString($0) }
-    let count2 = dissassembled.reduce(0) { $0 + count(2, $1) }
-    let count3 = dissassembled.reduce(0) { $0 + count(3, $1) }
-    return count2 * count3
+    let pairs = letterCounts.count { $0.values.contains(2) }
+    let triples = letterCounts.count { $0.values.contains(3) }
+    return pairs * triples
 }
 
-func hasOnlyOneNonMatchingCharacter(_ value1: String, _ value2: String) -> Int {
+/// Part 2: the letters shared by the only two IDs that differ at exactly one position.
+///
+/// Every pair of IDs is compared (the input is small), and the first pair with exactly one
+/// difference gives the answer. Returns an empty string if no such pair exists.
+public func matchBoxIDs(_ data: [String]) -> String {
+    for (index, id) in data.enumerated() {
+        for other in data[(index + 1)...] where differenceCount(id, other) == 1 {
+            return commonCharacters(id, other)
+        }
+    }
+    return ""
+}
+
+/// How many positions differ between the two strings, giving up once a second difference is
+/// found because only "exactly one" matters.
+private func differenceCount(_ first: String, _ second: String) -> Int {
     var count = 0
-    for (a,b) in zip(value1, value2) {
-        if a != b { count += 1 }
+    for (a, b) in zip(first, second) where a != b {
+        count += 1
         if count > 1 { break }
     }
     return count
 }
 
-func extractNonMatchingCharacters(_ value1: String, _ value2: String) -> String {
-    var output = ""
-    for (a,b) in zip(value1, value2) {
-        if a == b { output += String(a) }
-    }
-    return output
-}
-
-public func matchBoxIDs(_ data: [String]) -> String {
-    var data = data
-    var string = ""
-    var value1 = ""
-    var value2 = ""
-    
-    while !data.isEmpty {
-        string = data.removeFirst()
-        
-        for next in data {
-            if 1 == hasOnlyOneNonMatchingCharacter(string, next) {
-                value1 = string
-                value2 = next
-                break
-            }
-        }
-    }
-        
-    return extractNonMatchingCharacters(value1, value2)
+/// The characters that are the same at the same position in both strings.
+private func commonCharacters(_ first: String, _ second: String) -> String {
+    String(zip(first, second).filter { $0 == $1 }.map(\.0))
 }

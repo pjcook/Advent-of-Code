@@ -1,101 +1,87 @@
-import Foundation
 import StandardLibraries
 
+/// Day 6: Guard Gallivant.
+///
+/// A guard starts at the `^` and walks forward, turning right whenever an obstacle (`#`) is in
+/// front, until she leaves the map. Part 1 counts the distinct cells she visits. Part 2 counts
+/// the single extra obstacles that would trap her in a loop.
+///
+/// A loop is detected by remembering every (position, facing) state: if a state repeats, the walk
+/// is cyclic. Only cells on her original route can matter for part 2, since an obstacle anywhere
+/// else is never encountered.
 public struct Day6 {
     public init() {}
-    
+
+    /// A position together with the direction the guard is facing.
     struct Place: Hashable {
         let point: Point
         let direction: CompassDirection
-        
+
+        /// The cell in front of the guard, or `nil` if that is outside the map.
         func next(limit: Point) -> Point? {
             let nextPoint = point.add(direction: direction)
-            if nextPoint.x < 0 || nextPoint.y < 0 || nextPoint.x >= limit.x || nextPoint.y >= limit.y {
-                return nil
-            }
-            return nextPoint
+            return nextPoint.isValid(max: limit) ? nextPoint : nil
         }
     }
-    
+
+    /// Part 1: the number of distinct cells the guard visits before leaving the map.
     public func part1(_ input: [String]) -> Int {
         let grid = Grid<String>(input)
-        let startIndex = grid.items.firstIndex(where: { $0 == "^" })!
-        var currentPosition = Place(point: grid.point(for: startIndex), direction: .s)
-        var visited = Set<Place>()
-        
-        while !visited.contains(currentPosition) {
-            visited.insert(currentPosition)
-            guard let point = currentPosition.next(limit: grid.bottomRight) else { break }
-            if grid[point] == "#" {
-                currentPosition = Place(point: currentPosition.point, direction: currentPosition.direction.rotateLeft())
-            } else {
-                currentPosition = Place(point: point, direction: currentPosition.direction)
-            }
-            
-//            var points = Set<Point>()
-//            visited.forEach { points.insert($0.point) }
-//            draw(grid, points: Array(points))
-        }
-        
-        var results = Set<Point>()
-        visited.forEach { results.insert($0.point) }
-        return results.count
+        guard let start = startPlace(in: grid) else { return 0 }
+        let (visited, _) = walk(grid, from: start)
+        return Set(visited.map(\.point)).count
     }
-    
-    func draw(_ grid: Grid<String>, points: [Point]) {
-        var grid = grid
-        for point in points {
-            grid[point] = "X"
-        }
-        grid.draw()
-        print()
-    }
-    
+
+    /// Part 2: the number of cells where a new obstacle makes the guard walk in a loop.
+    ///
+    /// Each candidate cell on the original path (except the start) is blocked in turn and the
+    /// walk re-run to see whether it cycles.
     public func part2(_ input: [String]) -> Int {
         var grid = Grid<String>(input)
-        let startIndex = grid.items.firstIndex(where: { $0 == "^" })!
-        let startPosition = Place(point: grid.point(for: startIndex), direction: .s)
-        var currentPosition = startPosition
-        var visited = Set<Place>()
-        
-        while !visited.contains(currentPosition) {
-            visited.insert(currentPosition)
-            guard let point = currentPosition.next(limit: grid.bottomRight) else { break }
-            if grid[point] == "#" {
-                currentPosition = Place(point: currentPosition.point, direction: currentPosition.direction.rotateLeft())
-            } else {
-                currentPosition = Place(point: point, direction: currentPosition.direction)
-            }
-        }
-        
-        var options = Set<Point>()
-        visited.forEach { options.insert($0.point) }
-        options.remove(startPosition.point)
+        guard let start = startPlace(in: grid) else { return 0 }
+
+        let (visited, _) = walk(grid, from: start)
+        var candidates = Set(visited.map(\.point))
+        candidates.remove(start.point)
+
         var results = 0
-        
-        for point in options {
+        for point in candidates {
             grid[point] = "#"
-            results += hasInfiniteLoop(grid, start: startPosition) ? 1 : 0
+            if hasInfiniteLoop(grid, start: start) { results += 1 }
             grid[point] = "."
         }
-        
+
         return results
     }
-    
+
+    /// Whether the guard, starting at `start`, never leaves the map.
     func hasInfiniteLoop(_ grid: Grid<String>, start: Place) -> Bool {
-        var currentPosition = start
+        walk(grid, from: start).isLoop
+    }
+
+    /// The guard's starting state: on the `^`, facing up the map.
+    private func startPlace(in grid: Grid<String>) -> Place? {
+        guard let index = grid.items.firstIndex(of: "^") else { return nil }
+        return Place(point: grid.point(for: index), direction: .s)
+    }
+
+    /// Walks until the guard leaves the map or revisits a state.
+    ///
+    /// - Returns: every state visited, and whether the walk ended because a state repeated.
+    private func walk(_ grid: Grid<String>, from start: Place) -> (visited: Set<Place>, isLoop: Bool) {
+        var current = start
         var visited = Set<Place>()
-        
-        while !visited.contains(currentPosition) {
-            visited.insert(currentPosition)
-            guard let point = currentPosition.next(limit: grid.bottomRight) else { return false }
+
+        while visited.insert(current).inserted {
+            guard let point = current.next(limit: grid.bottomRight) else { return (visited, false) }
+
             if grid[point] == "#" {
-                currentPosition = Place(point: currentPosition.point, direction: currentPosition.direction.rotateLeft())
+                current = Place(point: current.point, direction: current.direction.rotateLeft())
             } else {
-                currentPosition = Place(point: point, direction: currentPosition.direction)
+                current = Place(point: point, direction: current.direction)
             }
         }
-        
-        return true
+
+        return (visited, true)
     }
 }

@@ -127,3 +127,39 @@ public func greatestCommonDivisor(_ x: Int, _ y: Int) -> Int {
 
     return abs(a)
 }
+
+/// `base` raised to `exponent`, modulo `modulus`, without ever forming the huge intermediate power.
+///
+/// Uses square-and-multiply, so it takes about `log2(exponent)` steps. That makes enormous exponents
+/// (such as "repeat this shuffle 101741582076661 times") instantly computable. The result is always
+/// in `0..<modulus`, even for a negative `base`.
+///
+/// Intermediate products are `Int`, so `modulus` must be small enough that `(modulus - 1)²` fits in
+/// 64 bits (below about 3 billion); larger moduli trap on overflow.
+///
+/// ```swift
+/// powerMod(4, 13, 497)    // 445
+/// powerMod(2, 10, 1000)   // 24
+/// ```
+///
+/// - Parameters:
+///   - base: The number to raise.
+///   - exponent: The power, which must not be negative.
+///   - modulus: The modulus, which must be positive.
+public func powerMod(_ base: Int, _ exponent: Int, _ modulus: Int) -> Int {
+    precondition(exponent >= 0, "exponent must not be negative")
+    precondition(modulus > 0, "modulus must be positive")
+
+    var result = 1 % modulus
+    var square = ((base % modulus) + modulus) % modulus
+    var remaining = exponent
+
+    while remaining > 0 {
+        if remaining & 1 == 1 {
+            result = result * square % modulus
+        }
+        square = square * square % modulus
+        remaining >>= 1
+    }
+    return result
+}

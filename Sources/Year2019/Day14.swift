@@ -1,156 +1,155 @@
-//
-//  Day14.swift
-//  Year2019
-//
-//  Created by PJ COOK on 13/12/2019.
-//  Copyright © 2019 Software101. All rights reserved.
-//
+import StandardLibraries
 
-import Foundation
-
+/// The name of a chemical, such as `ORE`, `FUEL` or `A`.
 public typealias IngredientID = String
 
-public struct Recipe {
-    public let ingredient: Ingredient
-    public let requiredIngredients: [Ingredient]
-    
-    public var isBaseRecipe: Bool {
-        return requiredIngredients.first { $0.id == .ore } != nil
-    }
-    
-    public init(_ parts: [String]) {
-        let finalIngredient = parts[1].split(separator: " ")
-        ingredient = Ingredient(id: String(finalIngredient[1]), value: Int(String(finalIngredient[0]))!)
-        
-        var ingredients = [Ingredient]()
-        let ri = parts[0].split(separator: ",").map { String($0) }
-        for item in ri {
-            let elements = item.split(separator: " ")
-            ingredients.append(
-                Ingredient(id: String(elements[1]), value: Int(String(elements[0]))!)
-            )
-        }
-        requiredIngredients = ingredients
-    }
-}
-
-public struct Ingredient {
-    public let id: IngredientID
-    public let value: Int
-}
-
 public extension IngredientID {
+    /// The raw material that every reaction chain ultimately consumes.
     static let ore = "ORE"
     static let fuel = "FUEL"
 }
 
-public func parseMineralInput(_ input: [String]) -> [Recipe] {
-    var recipes = [Recipe]()
-    
-    for line in input {
-        let parts = line.replacingOccurrences(of: "=>", with: ">").split(separator: ">").map { String($0) }
-        recipes.append(Recipe(parts))
+/// An amount of a chemical, such as `7 A`.
+public struct Ingredient {
+    public let id: IngredientID
+    public let value: Int
+
+    public init(id: IngredientID, value: Int) {
+        self.id = id
+        self.value = value
     }
-    
-    return recipes
+
+    /// Parses text of the form `7 A`.
+    fileprivate init(parsing text: Substring) {
+        let elements = text.split(separator: " ")
+        guard elements.count == 2, let value = Int(elements[0]) else {
+            preconditionFailure("Invalid ingredient: \(text)")
+        }
+        id = String(elements[1])
+        self.value = value
+    }
 }
 
-public class OreCalculator {
+/// A reaction: some ingredients are combined to make a quantity of one new chemical.
+public struct Recipe {
+    /// The chemical produced, and how much of it one reaction makes.
+    public let ingredient: Ingredient
+    /// What one reaction consumes.
+    public let requiredIngredients: [Ingredient]
+
+    /// Whether the reaction is made directly from ore.
+    public var isBaseRecipe: Bool {
+        requiredIngredients.contains { $0.id == .ore }
+    }
+
+    /// Creates a recipe from the text either side of `=>`: the inputs, then the output.
+    public init(_ parts: [String]) {
+        ingredient = Ingredient(parsing: parts[1].trimmingPrefix(" "))
+        requiredIngredients = parts[0].split(separator: ",").map { Ingredient(parsing: $0.trimmingPrefix(" ")) }
+    }
+}
+
+/// Parses lines such as `7 A, 1 B => 1 C` into recipes.
+public func parseMineralInput(_ input: [String]) -> [Recipe] {
+    input.map { line in
+        Recipe(line.replacing("=>", with: ">").split(separator: ">").map(String.init))
+    }
+}
+
+/// Day 14: Space Stoichiometry.
+///
+/// A list of reactions turns ore into fuel through intermediate chemicals. Each reaction makes a
+/// fixed batch size, so you often have to make more than you need and keep the surplus. Part 1
+/// asks how much ore is needed for one unit of fuel; part 2 how much fuel a trillion ore makes.
+///
+/// To price a chemical, work from the final product back towards ore: work out how many batches
+/// of its recipe are needed, which creates demand for its ingredients, and so on. Surplus from
+/// rounding up to whole batches is banked in `spare` and used before making anything more, which
+/// is what makes the answer the same whichever order the demands are processed in.
+public final class OreCalculator {
     public let recipes: [Recipe]
-    private var required = [IngredientID:Int]()
-    private var spare = [IngredientID:Int]()
+    /// Recipes keyed by the chemical they make.
+    private let recipeByProduct: [IngredientID: Recipe]
 
     public init(recipes: [Recipe]) {
         self.recipes = recipes
+        recipeByProduct = Dictionary(recipes.map { ($0.ingredient.id, $0) }) { first, _ in first }
     }
-    
-    private func disassembleSpares() -> Int {
+
+    /// Part 1: the ore needed to make `ingredient.value` units of `ingredient.id`.
+    ///
+    /// Keeps a queue of chemicals that are still wanted. Each is first satisfied from spare stock,
+    /// then by running its recipe enough whole times to cover what is left (any overproduction
+    /// goes to spare). Each run adds demand for its ingredients, until only ore remains.
+    public func calculate(_ ingredient: Ingredient) -> Int {
+        oreRequired(for: ingredient.id, amount: ingredient.value)
+    }
+
+    /// Part 2: the most units of `ingredient.id` that `maxOre` ore can make.
+    ///
+    /// Ore cost never goes down as the amount grows, so the largest affordable amount can be
+    /// found by binary search. The upper bound is doubled until it is too expensive. This takes
+    /// a few dozen cost calculations rather than producing fuel a unit at a time.
+    public func calculateMaxFuel(_ ingredient: Ingredient, _ maxOre: Int) -> Int {
+        var affordable = 0
+        var tooMany = max(1, ingredient.value)
+        while oreRequired(for: ingredient.id, amount: tooMany) <= maxOre {
+            affordable = tooMany
+            tooMany *= 2
+        }
+
+        while tooMany - affordable > 1 {
+            let middle = (affordable + tooMany) / 2
+            if oreRequired(for: ingredient.id, amount: middle) <= maxOre {
+                affordable = middle
+            } else {
+                tooMany = middle
+            }
+        }
+
+        return affordable
+    }
+
+    /// The recipe that makes `id`.
+    public func findRecipe(_ id: IngredientID) -> Recipe {
+        guard let recipe = recipeByProduct[id] else {
+            preconditionFailure("No recipe produces \(id)")
+        }
+        return recipe
+    }
+
+    /// The ore needed to make `amount` units of `id`, starting with no spare stock.
+    private func oreRequired(for id: IngredientID, amount: Int) -> Int {
         var ore = 0
-        var queue = spare.compactMap { $0.value > 0 ? $0.key : nil }
-        
-        while !queue.isEmpty {
-            let key = queue.removeFirst()
-            let value = spare[key, default: 0]
-            if value > 0 {
-                let recipe = findRecipe(key)
-                let multiplier = Int(value / recipe.ingredient.value)
-                let remainder = value - (recipe.ingredient.value * multiplier)
-                spare[key] = remainder
-                
-                for ingredient in recipe.requiredIngredients {
-                    if ingredient.id == IngredientID.ore {
-                        ore += recipe.requiredIngredients.first!.value * multiplier
-                    } else {
-                        let currentAmount = spare[ingredient.id, default: 0]
-                        spare[ingredient.id] = currentAmount + (ingredient.value * multiplier)
-                        if currentAmount + (ingredient.value * multiplier) > ingredient.value {
-                            queue.append(ingredient.id)
-                        }
-                    }
+        var spare = [IngredientID: Int]()
+        // The total still wanted of each chemical, and the chemicals waiting to be processed.
+        var outstanding = [id: amount]
+        var queue: Queue = [id]
+
+        while let chemical = queue.dequeue() {
+            guard let wanted = outstanding.removeValue(forKey: chemical) else { continue }
+
+            let fromSpare = min(spare[chemical, default: 0], wanted)
+            spare[chemical, default: 0] -= fromSpare
+            let shortfall = wanted - fromSpare
+            guard shortfall > 0 else { continue }
+
+            let recipe = findRecipe(chemical)
+            let batchSize = recipe.ingredient.value
+            let batches = (shortfall + batchSize - 1) / batchSize
+            spare[chemical, default: 0] += batches * batchSize - shortfall
+
+            for input in recipe.requiredIngredients {
+                let required = input.value * batches
+                if input.id == .ore {
+                    ore += required
+                } else {
+                    if outstanding[input.id] == nil { queue.enqueue(input.id) }
+                    outstanding[input.id, default: 0] += required
                 }
             }
         }
 
         return ore
-    }
-    
-    public func calculateMaxFuel(_ ingredient: Ingredient, _ maxOre: Int) -> Int {
-        let ore = calculate(ingredient)
-        let basicSpares = spare
-        var remainingOre = maxOre
-        var fuelCount = 0
-                        
-        while remainingOre > ore {
-            let iterations = remainingOre / ore
-            fuelCount += iterations * ingredient.value
-            remainingOre -= ore * iterations
-            basicSpares.forEach {
-                spare[$0.key] = (spare[$0.key, default: 0]) + ($0.value * iterations)
-            }
-            remainingOre += disassembleSpares()
-//            print(fuelCount, remainingOre)
-        }
-        
-        return fuelCount
-    }
-        
-    public func calculate(_ ingredient: Ingredient) -> Int {
-        let initialItem = findRecipe(ingredient.id)
-        var ore = 0
-        required[initialItem.ingredient.id] = initialItem.ingredient.value
-        
-        while !required.isEmpty {
-            guard let work = required.popFirst() else { return ore }
-            let recipe = findRecipe(work.key)
-            var multiplier = work.value / recipe.ingredient.value
-            if work.value % recipe.ingredient.value != 0 {
-                multiplier += 1
-            }
-            let spareWork = (recipe.ingredient.value * multiplier) - work.value
-            let currentSpare = spare[work.key, default: 0]
-            spare[work.key] = currentSpare + spareWork
-            
-            for ingredient in recipe.requiredIngredients {
-                var requiredAmount = ingredient.value * multiplier
-                guard ingredient.id != IngredientID.ore else {
-                    ore += requiredAmount
-                    continue
-                }
-                let available = spare.removeValue(forKey: ingredient.id) ?? 0
-                requiredAmount -= available
-                if requiredAmount < 0 {
-                    spare[ingredient.id] = abs(requiredAmount)
-                } else {
-                    let outstandingAmount = required[ingredient.id, default: 0]
-                    required[ingredient.id] = outstandingAmount + requiredAmount
-                }
-            }
-        }
-        
-        return ore
-    }
-    
-    public func findRecipe(_ id: IngredientID) -> Recipe {
-        return recipes.first { $0.ingredient.id == id }!
     }
 }

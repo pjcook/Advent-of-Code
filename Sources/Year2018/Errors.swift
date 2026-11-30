@@ -1,13 +1,4 @@
-//
-//  Errors.swift
-//  Year2018
-//
-//  Created by PJ COOK on 06/12/2019.
-//  Copyright © 2019 Software101. All rights reserved.
-//
-
-import Foundation
-
+/// Errors thrown while parsing or solving the 2018 puzzles.
 public enum Errors: Error {
     case invalidFabricCode
     case noUniqueClaimFound

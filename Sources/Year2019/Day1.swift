@@ -1,23 +1,27 @@
+// Day 1: The Tyranny of the Rocket Equation.
 //
-//  Day1.swift
-//  Year2019
-//
-//  Created by PJ COOK on 02/12/2019.
-//  Copyright © 2019 Software101. All rights reserved.
-//
+// Each module needs fuel based on its mass: divide by three, round down, subtract two. The puzzle
+// asks for the total fuel for every module, first counting only the module's own fuel, then also
+// counting the fuel needed to carry that fuel.
 
-import Foundation
-
+/// The fuel needed to lift `mass` alone: divide by three, round down, subtract two.
+///
+/// Small masses give a negative result, so callers that need a physical amount must clamp it.
 public func basicFuelCalculation(mass: Int) -> Int {
-    return (mass / 3) - 2
+    (mass / 3) - 2
 }
 
+/// The fuel needed for `mass` including the fuel for the fuel itself.
+///
+/// Fuel has mass too, so the fuel for a module needs its own fuel, and so on. Each extra layer is
+/// smaller than the last, so recursing until the requirement drops to zero or below terminates.
 public func calculateFuelRequired(mass: Int) -> Int {
     let fuel = basicFuelCalculation(mass: mass)
     guard fuel > 0 else { return 0 }
     return fuel + calculateFuelRequired(mass: fuel)
 }
 
+/// The total fuel (including fuel for the fuel) for every module mass in `input`.
 public func calculateFuelRequired(input: [Int]) -> Int {
-    return input.reduce(0) { $0 + calculateFuelRequired(mass: $1) }
+    input.reduce(0) { $0 + calculateFuelRequired(mass: $1) }
 }

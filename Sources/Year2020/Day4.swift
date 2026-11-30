@@ -1,115 +1,89 @@
-import Foundation
-
+/// Day 4: Passport Processing.
+///
+/// Passports are written as blocks of `key:value` fields separated by blank lines. Part 1 counts
+/// passports that contain all required fields (`cid` is optional); part 2 additionally requires
+/// each field's value to satisfy its own rule (see ``validate(field:value:)``).
+///
+/// `validate(input:requiredFields:validate:)` does the grouping and counting once, and the
+/// part-specific rule is passed in as a closure: ``validateBasic(_:_:)`` for part 1 and
+/// ``validate(_:_:)`` for part 2.
 public struct Day4 {
     public init() {}
-    
+
+    /// Counts the passports in `input` that the `validate` closure accepts.
+    ///
+    /// A blank line ends one passport and starts the next, so the lines are split on blank lines
+    /// and each group's `key:value` tokens are collected into a dictionary.
+    ///
+    /// - Parameters:
+    ///   - requiredFields: the fields every valid passport must have.
+    ///   - validate: the rule for one passport's fields, given the required field names.
     public func validate(
         input: [String],
         requiredFields: [String] = ["byr", "iyr", "eyr", "hgt", "hcl", "ecl", "pid"],
         validate: ([String: String], [String]) -> Bool
     ) -> Int {
-        var lines = input
-        var dict = [String: String]()
-        var passports = 0
-        
-        while !lines.isEmpty {
-            let line = lines.removeFirst()
-            if line.isEmpty {
-                if validate(dict, requiredFields) {
-                    passports += 1
-                }
-                dict = [:]
-            } else {
-                line
-                    .split(separator: " ")
-                    .forEach {
-                        let components = $0.split(separator: ":")
-                        dict[String(components[0])] = String(components[1])
-                    }
-            }
-        }
-        
-        if !dict.isEmpty {
-            if validate(dict, requiredFields) {
-                passports += 1
-            }
-        }
-        
-        return passports
+        input
+            .split(whereSeparator: \.isEmpty)
+            .map(Self.fields)
+            .count { validate($0, requiredFields) }
     }
-    
-    public static func validateBasic(_ dict: [String:String], _ requiredFields: [String]) -> Bool {
-        guard  dict.count >= requiredFields.count else { return false }
-        for field in requiredFields {
-            if dict[field] == nil {
-                return false
+
+    /// Collects the `key:value` tokens of one passport's lines into a dictionary.
+    private static func fields(in lines: ArraySlice<String>) -> [String: String] {
+        var fields = [String: String]()
+        for token in lines.flatMap({ $0.split(separator: " ") }) {
+            let parts = token.split(separator: ":")
+            if parts.count == 2 {
+                fields[String(parts[0])] = String(parts[1])
             }
         }
-        return true
+        return fields
     }
-    
-    public static func validate(_ dict: [String:String], _ requiredFields: [String]) -> Bool {
-        guard  dict.count >= requiredFields.count else { return false }
-        for field in requiredFields {
-            if dict[field] == nil {
-                return false
-            } else if let value = dict[field], !validate(field: field, value: value) {
-                return false
-            }
+
+    /// Part 1 rule: every required field is present, whatever its value.
+    public static func validateBasic(_ dict: [String: String], _ requiredFields: [String]) -> Bool {
+        requiredFields.allSatisfy { dict[$0] != nil }
+    }
+
+    /// Part 2 rule: every required field is present and its value passes ``validate(field:value:)``.
+    public static func validate(_ dict: [String: String], _ requiredFields: [String]) -> Bool {
+        requiredFields.allSatisfy { field in
+            dict[field].map { validate(field: field, value: $0) } ?? false
         }
-        return true
     }
-    
+
+    /// Whether `value` is acceptable for the passport field `field`.
+    ///
+    /// - `byr`: year 1920-2002. `iyr`: year 2010-2020. `eyr`: year 2020-2030.
+    /// - `hgt`: a number followed by `cm` (150-193) or `in` (59-76).
+    /// - `hcl`: `#` followed by exactly six hexadecimal digits.
+    /// - `ecl`: one of `amb blu brn gry grn hzl oth`.
+    /// - `pid`: a nine-digit number, leading zeros allowed.
+    ///
+    /// Unknown fields (such as `cid`) are never valid here.
     public static func validate(field: String, value: String) -> Bool {
         switch field {
-        case "byr":
-            if let intValue = Int(value) {
-                return (1920...2002).contains(intValue)
-            }
-            
-        case "iyr":
-            if let intValue = Int(value) {
-                return (2010...2020).contains(intValue)
-            }
-            
-        case "eyr":
-            if let intValue = Int(value) {
-                return (2020...2030).contains(intValue)
-            }
-            
+        case "byr": return Int(value).map { (1920...2002).contains($0) } ?? false
+        case "iyr": return Int(value).map { (2010...2020).contains($0) } ?? false
+        case "eyr": return Int(value).map { (2020...2030).contains($0) } ?? false
         case "hgt":
             if value.hasSuffix("in") {
-                guard let value = Int(value.replacingOccurrences(of: "in", with: "")) else { return false }
-                return (59...76).contains(value)
+                return Int(value.dropLast(2)).map { (59...76).contains($0) } ?? false
             } else if value.hasSuffix("cm") {
-                guard let value = Int(value.replacingOccurrences(of: "cm", with: "")) else { return false }
-                return (150...193).contains(value)
+                return Int(value.dropLast(2)).map { (150...193).contains($0) } ?? false
             }
-            
+            return false
         case "hcl":
             guard value.hasPrefix("#") else { return false }
-            var value = value
-            _ = value.removeFirst()
-            guard value.count == 6 else { return false }
-            for c in value.lowercased() {
-                if !["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "a", "b", "c", "d", "e", "f"].contains(c) {
-                    return false
-                }
-            }
-            return true
-            
+            let digits = value.dropFirst()
+            return digits.count == 6 && digits.allSatisfy(\.isHexDigit)
         case "ecl":
             return ["amb", "blu", "brn", "gry", "grn", "hzl", "oth"].contains(value)
-            
         case "pid":
-            if value.count == 9, Int(value) != nil {
-                return true
-            }
-
+            return value.count == 9 && Int(value) != nil
         default:
-            break
+            return false
         }
-
-        return false
     }
 }

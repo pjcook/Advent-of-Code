@@ -1,40 +1,36 @@
-//
-//
-//  File.swift
-//  
-//
-//  Created by PJ on 26/11/2022.
-//
-
-import Foundation
 import StandardLibraries
 
+/// Day 10: Knot Hash.
+///
+/// A circular list of numbers is "tied in knots" by reversing sections of it, with the start of
+/// each section moving along by the section length plus a skip size that grows every step. Part 1
+/// performs one round with the lengths given as numbers and multiplies the first two entries. Part
+/// 2 is the full Knot Hash, which is provided by `String.knotHash()` in the shared library.
 public struct Day10 {
     public init() {}
-    
-    public func part1(_ lengths: [Int], _ list: [Int]) -> Int {
-        var skipSize = 0
-        var i = 0
-        var list = list
 
-        for l in lengths {
-            if i + l < list.count {
-                list.replaceSubrange(i..<i+l, with: list[i..<i+l].reversed())
-            } else {
-                let remainder = l + i - list.count
-                let reversed = Array(Array(list[i...] + list[..<remainder]).reversed())
-                let remainderIndex = (reversed.count - remainder)
-                list.replaceSubrange(i..., with: reversed[..<remainderIndex])
-                list.replaceSubrange(..<remainder, with: reversed[remainderIndex...])
+    /// Part 1: after one round of knotting, the product of the first two numbers in the list.
+    ///
+    /// Reversing a section that wraps round the end of the list is the awkward part. It is
+    /// handled by reversing the list positions `start ..< start + length` taken modulo the list
+    /// size, swapping the entries at each end and working inwards.
+    public func part1(_ lengths: [Int], _ list: [Int]) -> Int {
+        var list = list
+        var position = 0
+
+        for (skipSize, length) in lengths.enumerated() {
+            for offset in 0..<(length / 2) {
+                let first = (position + offset) % list.count
+                let last = (position + length - 1 - offset) % list.count
+                list.swapAt(first, last)
             }
-            i += skipSize + l
-            i = i % list.count
-            skipSize += 1
+            position = (position + length + skipSize) % list.count
         }
-        
+
         return list[0] * list[1]
     }
-    
+
+    /// Part 2: the Knot Hash of the input as a 32 character hexadecimal string.
     public func part2(_ input: String) -> String {
         input.knotHash()
     }

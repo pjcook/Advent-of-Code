@@ -1,13 +1,13 @@
-//
-//  File.swift
-//  AdventOfCode
-//
-//  Created by PJ on 01/01/2025.
-//
-
-import Foundation
 import StandardLibraries
 
+/// The "assembunny" computer used by days 12, 23 and 25.
+///
+/// It has four integer registers (`a` to `d`) and a handful of instructions: `cpy`, `inc`, `dec`,
+/// `jnz`, plus `tgl` (day 23) and `out` (day 25). A program is run until the instruction pointer
+/// moves past its end, or until an `out` consumer asks the computer to stop.
+///
+/// The puzzle programs spend nearly all their time in tiny counting loops that just add or
+/// multiply, so ``execute(program:)`` recognises those loops and performs them in one step.
 public final class BunnyComputer {
     public var a: Int
     public var b: Int
@@ -17,14 +17,15 @@ public final class BunnyComputer {
     private var program: [BunnyComputerInstruction] = []
     private var outputTo: ((Int) -> Bool)?
     private var shouldTerminate = false
-    
+
     public init(a: Int = 0, b: Int = 0, c: Int = 0, d: Int = 0) {
         self.a = a
         self.b = b
         self.c = c
         self.d = d
     }
-    
+
+    /// Sets the registers and rewinds to the first instruction so the computer can run again.
     public func reset(a: Int = 0, b: Int = 0, c: Int = 0, d: Int = 0) {
         self.a = a
         self.b = b
@@ -33,21 +34,34 @@ public final class BunnyComputer {
         instructionPointer = 0
         shouldTerminate = false
     }
-    
+
+    /// Sends every `out` value to `to`. Returning `false` from it stops the computer.
     public func connectOutput(to: ((Int) -> Bool)?) {
         outputTo = to
     }
-    
+
+    /// Runs `input` to completion, using loop shortcuts to skip repeated adding and multiplying.
     public func execute(program input: [BunnyComputerInstruction]) {
         program = input
 
         while !shouldTerminate, instructionPointer < program.count {
             if multiplyLoopShortcut() || addLoopShortcut() { continue }
-            let instruction = program[instructionPointer]
-            process(instruction: instruction)
+            process(instruction: program[instructionPointer])
         }
     }
-    
+
+    /// Runs `input` for at most `limit` instructions, without loop shortcuts so that `out`
+    /// instructions inside loops are still seen one by one.
+    public func execute(program input: [BunnyComputerInstruction], with limit: Int) {
+        program = input
+
+        var count = 0
+        while !shouldTerminate, instructionPointer < program.count, count < limit {
+            process(instruction: program[instructionPointer])
+            count += 1
+        }
+    }
+
     /// Recognises the `inc x; dec y; jnz y -2` loop, which adds `y` to `x`, and performs it in a
     /// single step. The program is checked on every call as `tgl` can rewrite it while running.
     private func addLoopShortcut() -> Bool {
@@ -56,7 +70,7 @@ public final class BunnyComputer {
               case let .decrease(.register(y)) = program[instructionPointer + 1],
               case let .jump(.register(counter), .value(-2)) = program[instructionPointer + 2],
               y == counter, x != y else { return false }
-        
+
         let amount = self[y]
         guard amount > 0 else { return false }
         self[x] += amount
@@ -64,7 +78,7 @@ public final class BunnyComputer {
         instructionPointer += 3
         return true
     }
-    
+
     /// Recognises `cpy s c; inc x; dec c; jnz c -2; dec d; jnz d -5`, which adds `s * d` to `x`,
     /// and performs it in a single step.
     private func multiplyLoopShortcut() -> Bool {
@@ -77,13 +91,9 @@ public final class BunnyComputer {
               case let .jump(.register(outerCounter), .value(-5)) = program[instructionPointer + 5],
               c == c2, c == counter, d == outerCounter,
               Set([c, x, d]).count == 3 else { return false }
-        
-        let factor: Int
-        switch source {
-        case let .value(value): factor = value
-        case let .register(register): factor = self[register]
-        }
+
         if case let .register(register) = source, register == c || register == d { return false }
+        let factor = resolve(source)
         let count = self[d]
         guard factor > 0, count > 0 else { return false }
         self[x] += factor * count
@@ -92,7 +102,8 @@ public final class BunnyComputer {
         instructionPointer += 6
         return true
     }
-    
+
+    /// Reads or writes a register by name.
     private subscript(register: BunnyComputerRegister) -> Int {
         get {
             switch register {
@@ -111,213 +122,55 @@ public final class BunnyComputer {
             }
         }
     }
-    
-    public func execute(program input: [BunnyComputerInstruction], with limit: Int) {
-        program = input
 
-        var count = 0
-        while !shouldTerminate, instructionPointer < program.count, count < limit {
-            let instruction = program[instructionPointer]
-            process(instruction: instruction)
-            count += 1
+    /// The number an operand stands for: a literal, or the current value of a register.
+    private func resolve(_ operand: BunnyComputerInstructionValue) -> Int {
+        switch operand {
+        case let .value(value): value
+        case let .register(register): self[register]
         }
     }
-    
+
+    /// Executes one instruction and moves the instruction pointer on.
     public func process(instruction: BunnyComputerInstruction) {
         switch instruction {
-        case .copy(let value, let register):
-            // cpy x y copies x (either an integer or the value of a register) into register y.
-            switch (value, register) {
-                
-            case (.value, .value): break
-                
-            case (.register, .value): break
-                
-            case let (.value(a), .register(b)):
-                switch b {
-                case .a:
-                    self.a = a
-                case .b:
-                    self.b = a
-                case .c:
-                    self.c = a
-                case .d:
-                    self.d = a
-                }
-                
-            case let (.register(a), .register(b)):
-                var value = 0
-                switch a {
-                case .a:
-                    value = self.a
-                case .b:
-                    value = self.b
-                case .c:
-                    value = self.c
-                case .d:
-                    value = self.d
-                }
-                
-                switch b {
-                case .a:
-                    self.a = value
-                case .b:
-                    self.b = value
-                case .c:
-                    self.c = value
-                case .d:
-                    self.d = value
-                }
-            }
-            
-        case let .increase(register):
-            // inc x increases the value of register x by one.
-            switch register {
-            case let .register(a):
-                switch a {
-                case .a:
-                    self.a += 1
-                case .b:
-                    self.b += 1
-                case .c:
-                    self.c += 1
-                case .d:
-                    self.d += 1
-                }
-                
-            case .value:
-                break
-            }
-            
-        case let .decrease(register):
-            // dec x decreases the value of register x by one.
-            switch register {
-            case let .register(a):
-                switch a {
-                case .a:
-                    self.a -= 1
-                case .b:
-                    self.b -= 1
-                case .c:
-                    self.c -= 1
-                case .d:
-                    self.d -= 1
-                }
-                
-            case .value:
-                break
-            }
-            
-        case let .jump(a, b):
-            // jnz x y jumps to an instruction y away (positive means forward; negative means backward), but only if x is not zero.
-            var value1 = 0
-            var value2 = 0
+        case let .copy(source, .register(destination)):
+            // cpy x y copies x (an integer or a register's value) into register y.
+            self[destination] = resolve(source)
 
-            switch a {
-            case let .register(register):
-                switch register {
-                case .a:
-                    value1 = self.a
-                case .b:
-                    value1 = self.b
-                case .c:
-                    value1 = self.c
-                case .d:
-                    value1 = self.d
-                }
-                
-            case let .value(v):
-                value1 = v
-            }
-            
-            switch b {
-            case let .register(register):
-                switch register {
-                case .a:
-                    value2 = self.a
-                case .b:
-                    value2 = self.b
-                case .c:
-                    value2 = self.c
-                case .d:
-                    value2 = self.d
-                }
-                
-            case let .value(v):
-                value2 = v
-            }
-            
-            if value1 != 0 {
-                self.instructionPointer += value2
+        case .copy(_, .value):
+            // Toggling can leave a copy with a number as its target, which does nothing.
+            break
+
+        case let .increase(.register(register)):
+            self[register] += 1
+
+        case let .decrease(.register(register)):
+            self[register] -= 1
+
+        case .increase(.value), .decrease(.value):
+            break
+
+        case let .jump(condition, offset):
+            // jnz x y jumps y instructions away (negative is backwards), but only if x is not zero.
+            if resolve(condition) != 0 {
+                instructionPointer += resolve(offset)
                 return
             }
-            
-        case let .toggle(v):
-            var value = instructionPointer
-            switch v {
-            case let .register(register):
-                switch register {
-                case .a:
-                    value += self.a
-                case .b:
-                    value += self.b
-                case .c:
-                    value += self.c
-                case .d:
-                    value += self.d
-                }
-                
-            case .value:
-                break
-            }
-            
-            if (0..<program.count).contains(value) {
-                let instruction = program[value]
-                switch instruction {
-                case let .increase(v):
-                    program[value] = .decrease(v)
-                    
-                case let .decrease(v):
-                    program[value] = .increase(v)
-                    
-                case let .toggle(v):
-                    program[value] = .increase(v)
-                    
-                case let .copy(v1, v2):
-                    program[value] = .jump(v1, v2)
-                    
-                case let .jump(v1, v2):
-                    program[value] = .copy(v1, v2)
-                    
-                case .output:
-                    break
-                }
-            }
-            
-        case let .output(v):
-            var value = 0
-            switch v {
-            case let .register(register):
-                switch register {
-                case .a:
-                    value = self.a
-                case .b:
-                    value = self.b
-                case .c:
-                    value = self.c
-                case .d:
-                    value = self.d
-                }
-                
-            case let .value(v2):
-                value = v2
+
+        case let .toggle(offset):
+            // tgl x changes the instruction x away, so programs can rewrite themselves.
+            let target = instructionPointer + resolve(offset)
+            if program.indices.contains(target) {
+                program[target] = program[target].toggled
             }
 
-            if let outputTo, !outputTo(value) {
+        case let .output(value):
+            if let outputTo, !outputTo(resolve(value)) {
                 shouldTerminate = true
             }
         }
-        
+
         instructionPointer += 1
     }
 }
@@ -326,10 +179,11 @@ public enum BunnyComputerRegister: String {
     case a, b, c, d
 }
 
+/// An operand: either a literal number or a register.
 public enum BunnyComputerInstructionValue {
     case value(Int)
     case register(BunnyComputerRegister)
-    
+
     public init?(rawValue: String) {
         if let value = Int(rawValue) {
             self = .value(value)
@@ -348,22 +202,43 @@ public enum BunnyComputerInstruction {
     case jump(BunnyComputerInstructionValue, BunnyComputerInstructionValue)
     case toggle(BunnyComputerInstructionValue)
     case output(BunnyComputerInstructionValue)
-    
+
+    /// Parses an instruction that is known to be valid. Traps on malformed input; use
+    /// ``init(rawValue:)`` to handle bad input.
     public init(_ value: String) {
-        self.init(rawValue: value)!
+        guard let instruction = BunnyComputerInstruction(rawValue: value) else {
+            preconditionFailure("Invalid instruction: \(value)")
+        }
+        self = instruction
     }
-    
+
+    /// Parses lines such as `cpy 41 a` or `jnz c -2`, returning `nil` if they are malformed.
     public init?(rawValue: String) {
-        let parts = rawValue.split(separator: " ")
-        
-        switch parts[0] {
-        case "cpy": self = .copy(BunnyComputerInstructionValue(rawValue: String(parts[1]))!, BunnyComputerInstructionValue(rawValue: String(parts[2]))!)
-        case "inc": self = .increase(BunnyComputerInstructionValue(rawValue: String(parts[1]))!)
-        case "dec": self = .decrease(BunnyComputerInstructionValue(rawValue: String(parts[1]))!)
-        case "jnz": self = .jump(BunnyComputerInstructionValue(rawValue: String(parts[1]))!, BunnyComputerInstructionValue(rawValue: String(parts[2]))!)
-        case "tgl": self = .toggle(BunnyComputerInstructionValue(rawValue: String(parts[1]))!)
-        case "out": self = .output( BunnyComputerInstructionValue(rawValue: String(parts[1]))!)
+        let parts = rawValue.split(separator: " ").map(String.init)
+        guard let name = parts.first else { return nil }
+        let operands = parts.dropFirst().compactMap(BunnyComputerInstructionValue.init(rawValue:))
+        guard operands.count == parts.count - 1 else { return nil }
+
+        switch (name, operands.count) {
+        case ("cpy", 2): self = .copy(operands[0], operands[1])
+        case ("inc", 1): self = .increase(operands[0])
+        case ("dec", 1): self = .decrease(operands[0])
+        case ("jnz", 2): self = .jump(operands[0], operands[1])
+        case ("tgl", 1): self = .toggle(operands[0])
+        case ("out", 1): self = .output(operands[0])
         default: return nil
+        }
+    }
+
+    /// The instruction `tgl` turns this one into: one-argument instructions become `inc` (or
+    /// `dec` for `inc`), two-argument ones become `jnz` (or `cpy` for `jnz`). `out` is unaffected.
+    fileprivate var toggled: BunnyComputerInstruction {
+        switch self {
+        case let .increase(value): .decrease(value)
+        case let .decrease(value), let .toggle(value): .increase(value)
+        case let .copy(x, y): .jump(x, y)
+        case let .jump(x, y): .copy(x, y)
+        case .output: self
         }
     }
 }

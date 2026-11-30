@@ -1,121 +1,84 @@
-//
-//
-//  File.swift
-//  
-//
-//  Created by PJ on 26/11/2022.
-//
-
-import Foundation
-
+/// Day 7: Recursive Circus.
+///
+/// The input describes a tower of programs. Each program has a weight and may hold up other
+/// programs, which themselves may hold more, forming a tree. Part 1 finds the bottom (root) of the
+/// tree, and part 2 finds the one program that has the wrong weight, which makes its tower
+/// unbalanced.
 public struct Day7 {
     public init() {}
-    
+
+    /// Part 1: the name of the program at the bottom of the tower.
+    ///
+    /// Every program except the root is held up by exactly one other, so the root is the only
+    /// program that never appears in anybody's list of children.
     public func part1(_ input: [String]) -> String {
         let listings = parse(input)
-        let results = listings.filter { !$0.children.isEmpty }
-        return results.first {
-            let id = $0.id
-            return results.filter({ $0.id != id }).first {
-                $0.children.contains(id)
-            } == nil
-        }!.id
+        let held = Set(listings.flatMap(\.children))
+        return listings.first { !held.contains($0.id) }?.id ?? ""
     }
-    
+
+    /// Part 2: the weight the single wrongly weighted program should have to balance the tower.
+    ///
+    /// - Parameter rootID: The program at the bottom of the tower, as found by ``part1(_:)``.
     public func part2(_ input: [String], rootID: String) -> Int {
-        let listings = parse(input)
-        let nodes = makeNodes(from: listings)
-        return nodes[rootID]!.balance()
+        let listings = Dictionary(uniqueKeysWithValues: parse(input).map { ($0.id, $0) })
+        return correctedWeight(of: rootID, in: listings) ?? 0
     }
-    
+
+    /// One line of the input: a program, its own weight and the programs it holds up.
     struct Listing {
         let id: String
-        let value: Int
+        let weight: Int
         let children: [String]
     }
-    
-    final class Node {
-        let id: String
-        let value: Int
-        var children: [Node]
-        var score: Int = 0
-        
-        init(id: String, value: Int, children: [Node]) {
-            self.id = id
-            self.value = value
-            self.children = children
-        }
-        
-        func balance(depth: Int = 1) -> Int {
-            for c in children {
-                let result = c.balance(depth: depth + 1)
-                if result != 0 {
-                    return result
-                }
+
+    /// The corrected weight of the unbalanced program at or below `id`, if there is one.
+    ///
+    /// The wrong program is the deepest one whose siblings disagree with it, since a mistake low
+    /// down makes every tower above it look unbalanced too. So the children are searched first;
+    /// only when all of them are fine is this program's own set of children examined. If one child
+    /// tower weighs differently from the others, its weight is adjusted by the difference.
+    private func correctedWeight(of id: String, in listings: [String: Listing]) -> Int? {
+        guard let listing = listings[id] else { return nil }
+
+        for child in listing.children {
+            if let corrected = correctedWeight(of: child, in: listings) {
+                return corrected
             }
-            
-            if children.count > 0 {
-                let value = children[0].score
-                for c in children {
-                    if c.score != value {
-                        let dx = max(c.score, value) - min(c.score, value)
-                        if value > c.score {
-                            return children[0].value - dx
-                        } else {
-                            return c.value - dx
-                        }
-                    }
-                }
-            }
-            
-            score = children.reduce(value) { $0 + $1.score }
-            return 0
         }
+
+        let towers = listing.children.compactMap { child in
+            listings[child].map { (listing: $0, total: totalWeight(of: child, in: listings)) }
+        }
+        let counts = Dictionary(towers.map { ($0.total, 1) }, uniquingKeysWith: +)
+        guard let odd = towers.first(where: { counts[$0.total] == 1 }),
+              let expected = towers.first(where: { counts[$0.total, default: 0] > 1 })?.total
+        else { return nil }
+
+        return odd.listing.weight + (expected - odd.total)
+    }
+
+    /// The weight of a program plus everything it holds up.
+    private func totalWeight(of id: String, in listings: [String: Listing]) -> Int {
+        guard let listing = listings[id] else { return 0 }
+        return listing.children.reduce(listing.weight) { $0 + totalWeight(of: $1, in: listings) }
     }
 }
 
 extension Day7 {
+    /// Reads lines such as `fwft (72) -> ktlj, cntj, xhth`. The `->` and the children are only
+    /// present for programs that hold others up.
     func parse(_ input: [String]) -> [Listing] {
-        var results = [Listing]()
-        
-        for line in input {
+        input.compactMap { line in
             let parts = line
-                .replacingOccurrences(of: " -> ", with: " ")
-                .replacingOccurrences(of: "(", with: "")
-                .replacingOccurrences(of: ")", with: "")
-                .replacingOccurrences(of: ",", with: "")
+                .replacing(" -> ", with: " ")
+                .replacing("(", with: "")
+                .replacing(")", with: "")
+                .replacing(",", with: "")
                 .split(separator: " ")
                 .map(String.init)
-            results.append(Listing(id: parts[0], value: Int(parts[1])!, children: Array(parts[2...])))
+            guard parts.count >= 2, let weight = Int(parts[1]) else { return nil }
+            return Listing(id: parts[0], weight: weight, children: Array(parts[2...]))
         }
-        
-        return results
-    }
-    
-    func makeNodes(from listings: [Listing]) -> [String: Node] {
-        var nodes: [String: Node] = [:]
-        var queue: [Listing] = listings
-        
-        while queue.count > 0 {
-            let listing = queue.removeFirst()
-            let node = nodes[listing.id, default: Node(id: listing.id, value: listing.value, children: [])]
-            if node.children.count == listing.children.count {
-                nodes[listing.id] = node
-                continue
-            }
-            var children = [Node]()
-            for nodeID in listing.children {
-                if let n = nodes[nodeID] {
-                    children.append(n)
-                }
-            }
-            node.children = children
-            nodes[listing.id] = node
-            if node.children.count != listing.children.count {
-                queue.append(listing)
-            }
-        }
-        
-        return nodes
     }
 }

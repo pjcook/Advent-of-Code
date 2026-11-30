@@ -1,37 +1,19 @@
-//
-//  Day9.swift
-//  Year2019
-//
-//  Created by PJ COOK on 08/12/2019.
-//  Copyright © 2019 Software101. All rights reserved.
-//
-
-import Foundation
-import StandardLibraries
-
-public final class Day9 {
+/// Day 9: Sensor Boost.
+///
+/// Completes the Intcode computer with relative-mode parameters, a relative base register and
+/// memory far larger than the program (the `Computer` stores registers sparsely in a dictionary,
+/// so any address can be read or written). The BOOST program is run in test mode or sensor mode.
+public struct Day9 {
     public init() {}
-    private var systemID: Int = 1
-    
-    public func part1(_ input: [Int], code: Int) -> Int {
-        systemID = code
-        let computer = Computer(forceWriteMode: false)
-        computer.delegate = self
-        
-        computer.loadProgram(input)
-        
-        while !computer.isFinished {
-            computer.tick()
-        }
-        
-        return computer.output ?? -1
-    }
-}
 
-extension Day9: ComputerDelegate {
-    public func processOutput(id: Int, value: Int) {}
-    
-    public func readInput(id: Int) -> Int { systemID }
-    
-    public func computerFinished(id: Int) {}
+    /// Runs BOOST with `code` as its input and returns its last output.
+    ///
+    /// Input 1 runs the self-test, which outputs only the BOOST keycode if every opcode is
+    /// implemented correctly (part 1). Input 2 runs sensor boost mode and outputs the coordinates
+    /// of the distress signal (part 2).
+    public func part1(_ input: [Int], code: Int) -> Int {
+        IntcodeRunner(program: input)
+            .run(fallbackInput: code)
+            .last ?? -1
+    }
 }

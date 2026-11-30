@@ -1,103 +1,56 @@
-//
-//
-//  File.swift
-//  
-//
-//  Created by PJ on 26/11/2022.
-//
-
-import Foundation
-
+/// Day 9: Stream Processing.
+///
+/// The input is a stream of nested `{}` groups containing `<...>` garbage, where a `!` cancels the
+/// character after it. Part 1 scores each group by how deeply it is nested and totals the scores,
+/// and part 2 counts the characters inside garbage. A single pass over the stream gives both.
 public struct Day9 {
     public init() {}
-    
+
+    /// Part 1: the total score of all groups, where a group's score is its nesting depth.
     public func part1(_ input: String) -> Int {
-        var index = 0
-        return resolve(input, index: &index)
+        process(input).score
     }
-    
+
+    /// Part 2: the number of non-cancelled characters inside garbage (not counting the `<` and `>`).
     public func part2(_ input: String) -> Int {
-        var index = 0
-        return resolve2(input, index: &index)
+        process(input).garbage
     }
-}
 
-extension Day9 {
-    func resolve(_ input: String, index: inout Int, depth: Int = 0) -> Int {
-        var count = 0
-        var foundGarbage = false
-        var ignoreNext = false
-        
-        outerloop: while index < input.count {
-            switch (ignoreNext, foundGarbage, input[index]) {
-            case (false, false, "{"):
-                index += 1
-                count += resolve(input, index: &index, depth: depth + 1)
+    /// Reads the stream one character at a time as a small state machine.
+    ///
+    /// Outside garbage, `{` goes one level deeper (scoring that depth) and `}` comes back out.
+    /// Inside garbage everything is ignored apart from the closing `>`. In both states `!`
+    /// cancels the next character, so it is simply skipped.
+    private func process(_ input: String) -> (score: Int, garbage: Int) {
+        var score = 0
+        var garbage = 0
+        var depth = 0
+        var inGarbage = false
+        var skipNext = false
 
-            case (false, false, "}"):
-                break outerloop
-                
-            case (false, false, "<"):
-                foundGarbage = true
-
-            case (false, true, ">"):
-                foundGarbage = false
-                
-            case (false, false, ">"):
-                fatalError("oops")
-                
-            case (false, _, "!"):
-                ignoreNext = true
-                index += 1
-                continue
-                
-            default:
-                break
-            }
-            index += 1
-            ignoreNext = false
-        }
-        
-        return count + depth
-    }
-    
-    func resolve2(_ input: String, index: inout Int, depth: Int = 0) -> Int {
-        var count = 0
-        var foundGarbage = false
-        var ignoreNext = false
-        
-        outerloop: while index < input.count {
-            switch (ignoreNext, foundGarbage, input[index]) {
-            case (false, false, "{"):
-                index += 1
-                count += resolve2(input, index: &index, depth: depth + 1)
-
-            case (false, false, "}"):
-                break outerloop
-                
-            case (false, false, "<"):
-                foundGarbage = true
-
-            case (false, true, ">"):
-                foundGarbage = false
-                
-            case (false, false, ">"):
-                fatalError("oops")
-                
-            case (false, _, "!"):
-                ignoreNext = true
-                index += 1
-                continue
-                
-            default:
-                if foundGarbage, !ignoreNext {
-                    count += 1
+        for character in input {
+            if skipNext {
+                skipNext = false
+            } else if character == "!" {
+                skipNext = true
+            } else if inGarbage {
+                if character == ">" {
+                    inGarbage = false
+                } else {
+                    garbage += 1
+                }
+            } else {
+                switch character {
+                case "{":
+                    depth += 1
+                    score += depth
+                case "}": depth -= 1
+                case "<": inGarbage = true
+                default: break
                 }
             }
-            index += 1
-            ignoreNext = false
         }
-        
-        return count
+
+        return (score, garbage)
     }
 }

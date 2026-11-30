@@ -1,137 +1,109 @@
-import Foundation
-import StandardLibraries
-
+/// Day 12: Passage Pathing.
+///
+/// The input lists the connections between caves. Big caves (uppercase) can be visited any number
+/// of times and small caves (lowercase) only once, and the aim is to count the distinct paths from
+/// `start` to `end`. In part 2 a single small cave may be visited twice, but `start` and `end`
+/// still only once.
+///
+/// This is a depth-first search that extends a path through every connection in turn, tracking
+/// the set of small caves already visited on the current path and whether the one allowed
+/// revisit has been used.
 public struct Day12 {
     public init() {}
-    public typealias Elements = [String:[String]]
-    
-    /*
-     Your goal is to find the number of distinct paths that start at start, end at end, and don't visit small caves more than once. There are two types of caves: big caves (written in uppercase, like A) and small caves (written in lowercase, like b). It would be a waste of time to visit any small cave more than once, but big caves are large enough that it might be worth visiting them multiple times. So, all paths you find should visit small caves at most once, and can visit big caves any number of times.
-     */
+
+    /// For each cave, the caves it connects to.
+    public typealias Elements = [String: [String]]
+
+    /// Part 1: the number of paths visiting small caves at most once.
     public func part1(_ input: [String]) -> Int {
-        // parse the input
-        let elements = parse(input)
-        var paths = Set<String>()
-        // find the paths
-        findPath("start", visited: ["start"], cannotRevisit: ["start"], elements: elements, foundPaths: &paths, allowRepeatSmall: false)
-        return paths.count
+        countPaths(parse(input), canRevisitSmallCave: false)
     }
-    
-    /*
-     After reviewing the available paths, you realize you might have time to visit a single small cave twice. Specifically, big caves can be visited any number of times, a single small cave can be visited at most twice, and the remaining small caves can be visited at most once. However, the caves named start and end can only be visited exactly once each: once you leave the start cave, you may not return to it, and once you reach the end cave, the path must end immediately.
-     */
+
+    /// Part 2: the number of paths visiting one small cave at most twice and the others at most once.
     public func part2(_ input: [String]) -> Int {
-        // parse the input
-        let elements = parse(input)
-        var paths = Set<String>()
-        // find the paths
-        findPath("start", visited: ["start"], cannotRevisit: ["start"], elements: elements, foundPaths: &paths, allowRepeatSmall: true)
-        return paths.count
+        countPaths(parse(input), canRevisitSmallCave: true)
     }
-    
-    public func findPath(_ current: String, visited: [String], cannotRevisit: Set<String>, elements: Elements, foundPaths: inout Set<String>, allowRepeatSmall: Bool) {
-        // get destination options for current cave
-        let options = elements[current]
-        
-        var remainingOptions = options
-        
-        // if not allowed to revisit
-        if !allowRepeatSmall {
-            remainingOptions = options?.filter {
-                !cannotRevisit.contains($0)
-            }
-        }
-        
-        // filter out any visited lowercase caves
-        guard let remainingOptions = remainingOptions else { return }
-        
-        // plot paths to any remaining caves
-        for dest in remainingOptions {
-            if dest == "end" {
-                // Finished, save path
-                var newVisited = visited
-                newVisited.append(dest)
-                let path = newVisited.joined(separator: ",")
-                foundPaths.insert(path)
-            } else if dest == "start" {
-                // ignore
-            } else {
-                // keep following path
-                var allowRepeat = allowRepeatSmall
-                var newVisited = visited
-                newVisited.append(dest)
-                var newCannotRevisit = cannotRevisit
-                if dest == dest.lowercased() {
-                    if cannotRevisit.contains(dest) {
-                        allowRepeat = false
-                    }
-                    newCannotRevisit.insert(dest)
-                }
-                
-                findPath(dest, visited: newVisited, cannotRevisit: newCannotRevisit, elements: elements, foundPaths: &foundPaths, allowRepeatSmall: allowRepeat)
-            }
-        }
-    }
-    
+
+    /// The same count as `part1` (or `part2` when `allowRepeat` is set).
     public func solution2(_ input: [String], allowRepeat: Bool = false) -> Int {
-        // parse the input
-        let elements = parse(input)
-        var paths = [[String]]()
-        // find the paths
-        findPath2(visited: ["start"], cannotRevisit: ["start"], elements: elements, foundPaths: &paths, hasVisitedSmallCaveTwice: !allowRepeat)
-        return paths.count
+        countPaths(parse(input), canRevisitSmallCave: allowRepeat)
     }
-    
-    public func findPath2(visited: [String], cannotRevisit: Set<String>, elements: Elements, foundPaths: inout [[String]], hasVisitedSmallCaveTwice: Bool) {
-        // plot paths to any remaining caves
-        for dest in elements[visited.last!]! {
-            if dest == "end" {
-                // Finished, save path
-                var newVisited = visited
-                newVisited.append(dest)
-                foundPaths.append(newVisited)
-            } else if dest == "start" {
-                // ignore
-            } else if hasVisitedSmallCaveTwice && cannotRevisit.contains(dest) {
-                // ignore
-            } else {
-                // keep following path
-                var seen = hasVisitedSmallCaveTwice
-                var newVisited = visited
-                newVisited.append(dest)
-                var newCannotRevisit = cannotRevisit
-                if dest == dest.lowercased() {
-                    if cannotRevisit.contains(dest) {
-                        seen = true
-                    }
-                    newCannotRevisit.insert(dest)
+
+    /// Counts the paths from `start` to `end`.
+    private func countPaths(_ caves: Elements, canRevisitSmallCave: Bool) -> Int {
+        countPaths(from: "start", caves: caves, visitedSmall: ["start"], canRevisitSmallCave: canRevisitSmallCave)
+    }
+
+    /// Counts the ways to finish a path that is currently at `cave`.
+    ///
+    /// - Parameters:
+    ///   - visitedSmall: The small caves already on this path.
+    ///   - canRevisitSmallCave: Whether the one permitted second visit to a small cave is still
+    ///     available. Using it makes this `false` for the rest of that path.
+    private func countPaths(
+        from cave: String,
+        caves: Elements,
+        visitedSmall: Set<String>,
+        canRevisitSmallCave: Bool
+    ) -> Int {
+        var total = 0
+
+        for next in caves[cave, default: []] {
+            if next == "end" {
+                total += 1
+            } else if next == "start" {
+                continue
+            } else if isSmall(next) {
+                if !visitedSmall.contains(next) {
+                    total += countPaths(
+                        from: next,
+                        caves: caves,
+                        visitedSmall: visitedSmall.union([next]),
+                        canRevisitSmallCave: canRevisitSmallCave
+                    )
+                } else if canRevisitSmallCave {
+                    total += countPaths(from: next, caves: caves, visitedSmall: visitedSmall, canRevisitSmallCave: false)
                 }
-                
-                findPath2(visited: newVisited, cannotRevisit: newCannotRevisit, elements: elements, foundPaths: &foundPaths, hasVisitedSmallCaveTwice: seen)
+            } else {
+                total += countPaths(
+                    from: next,
+                    caves: caves,
+                    visitedSmall: visitedSmall,
+                    canRevisitSmallCave: canRevisitSmallCave
+                )
             }
         }
+
+        return total
     }
-    
+
+    private func isSmall(_ cave: String) -> Bool {
+        cave == cave.lowercased()
+    }
+
+    /// Parses lines such as `start-A` into a lookup of the caves each cave connects to. Passages
+    /// work in both directions, so both are stored.
     public func parse(_ input: [String]) -> Elements {
         var connections = Elements()
-        for instruction in input {
-            let split = instruction.split(separator: "-")
+        for line in input {
+            let split = line.split(separator: "-")
+            guard split.count == 2 else { continue }
             connections[String(split[0]), default: []].append(String(split[1]))
             connections[String(split[1]), default: []].append(String(split[0]))
         }
         return connections
     }
-    
-    // Apparently using item.components(separatedBy: "-") is like 10x slower than the above!!!
+
+    /// The same as `parse` but using `components(separatedBy:)`, which is about 10 times slower
+    /// than `split(separator:)`.
     public func parse_slow(_ input: [String]) -> Elements {
-        var nodes = Elements()
-        // sepearate each line into 2 parts
-        for item in input {
-            let split = item.components(separatedBy: "-")
-            // map both parts each way round
-            nodes[split[0], default: []].append(split[1])
-            nodes[split[1], default: []].append(split[0])
+        var connections = Elements()
+        for line in input {
+            let split = line.components(separatedBy: "-")
+            guard split.count == 2 else { continue }
+            connections[split[0], default: []].append(split[1])
+            connections[split[1], default: []].append(split[0])
         }
-        return nodes
+        return connections
     }
 }

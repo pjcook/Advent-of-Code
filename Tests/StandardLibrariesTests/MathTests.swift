@@ -76,3 +76,37 @@ struct MathTests {
         #expect(lowestCommonMultiple([]) == 1)
     }
 }
+
+// MARK: - powerMod
+
+extension MathTests {
+    @Test(arguments: [
+        (4, 13, 497, 445),
+        (2, 10, 1000, 24),
+        (3, 0, 7, 1),
+        (0, 5, 7, 0),
+        (5, 3, 1, 0),
+        (7, 1, 100, 7),
+    ])
+    func powerMod_cases(base: Int, exponent: Int, modulus: Int, expected: Int) {
+        #expect(powerMod(base, exponent, modulus) == expected)
+    }
+
+    @Test func powerMod_negativeBaseGivesNonNegativeResult() {
+        // (-2)^3 = -8, and -8 mod 5 = 2.
+        #expect(powerMod(-2, 3, 5) == 2)
+    }
+
+    @Test func powerMod_matchesRepeatedMultiplication() {
+        var expected = 1
+        for exponent in 0...50 {
+            #expect(powerMod(252533, exponent, 33554393) == expected)
+            expected = expected * 252533 % 33554393
+        }
+    }
+
+    @Test func powerMod_handlesHugeExponents() {
+        // Fermat's little theorem: a^(p-1) ≡ 1 (mod p) for prime p.
+        #expect(powerMod(2, 1_000_000_006, 1_000_000_007) == 1)
+    }
+}

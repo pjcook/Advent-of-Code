@@ -1,278 +1,177 @@
-//
-//  Day20.swift
-//  Year2019
-//
-//  Created by PJ COOK on 19/12/2019.
-//  Copyright © 2019 Software101. All rights reserved.
-//
-
-import GameplayKit
 import StandardLibraries
 
+/// Day 20: Donut Maze.
+///
+/// The maze is shaped like a donut with letters printed beside the openings in its walls. Two
+/// letters beside a `.` form a portal label. Stepping into a labelled opening teleports you to
+/// the other opening with the same label (taking one step). `AA` is the start and `ZZ` the
+/// exit, and they have no partner.
+///
+/// Part 1 asks for the fewest steps from `AA` to `ZZ` with plain teleports.
+///
+/// In part 2 the maze is recursive: each inner portal leads to the outer portal of a copy of the
+/// maze one level deeper, and each outer portal leads back up a level. At the top level the outer
+/// portals are walls, and at deeper levels `AA` and `ZZ` are walls. The exit is only `ZZ` on the
+/// top level (level 0). Part 2 is a shortest path over (position, level).
 public struct Day20 {
     public init() {}
-    
-    public func part1(_ input: [String]) -> Int {
-        let columns = input.reduce(0) { max($0, $1.count) }
-        let size = Point(x: columns, y: input.count)
-        let grid = Grid<String>(input, size: size)
-        let portals = calculatePortals(grid)
-        let portalEntrances = calculatePortalEntrances(for: portals)
-        let start = portals.first(where: { $0.label == "AA" })!.entrance1
-        let end = portals.first(where: { $0.label == "ZZ" })!.entrance1
-        
-        return grid.dijkstra(
-            start: start,
-            end: end,
-            calculateScore: { _ in 1 },
-            canEnter: { _ in true },
-            nextOptions: { previous, current in
-                if let next = portalEntrances[current], next != previous { return [next] }
-                return current.cardinalNeighbors(max: grid.bottomRight).filter { grid[$0] == "." }
-            })
+
+    /// A position in the recursive maze.
+    private struct State: Hashable {
+        let point: Point
+        let level: Int
     }
-    
+
+    /// A state paired with the cost of the route to it, for the priority queue.
+    private struct Candidate: Hashable {
+        let state: State
+        let cost: Int
+    }
+
+    /// Part 1: the fewest steps from `AA` to `ZZ`.
+    ///
+    /// Every move, whether to an adjacent open tile or through a portal, costs one step, so a
+    /// plain breadth-first search over tiles works.
+    public func part1(_ input: [String]) -> Int {
+        let maze = Maze(input)
+        return BreadthFirstSearch.shortestDistance(
+            from: maze.start,
+            isGoal: { $0 == maze.end },
+            neighbours: { point in
+                maze.openNeighbours(of: point) + (maze.partner[point].map { [$0] } ?? [])
+            }
+        ) ?? -1
+    }
+
+    /// Part 2: the fewest steps from `AA` to `ZZ` at the top level of the recursive maze.
+    ///
+    /// Searching every tile at every level would be wasteful, so the maze is condensed first:
+    /// a breadth-first search from each portal tile finds the distance to every other portal
+    /// tile reachable without teleporting. The state is then only "which portal tile am I on,
+    /// at which level". Moves cost different amounts (a walk between portals, or a one-step
+    /// teleport), so this is Dijkstra's algorithm with a priority queue.
+    ///
+    /// The level is capped at the number of portal pairs: a shortest route never needs to go
+    /// deeper, and the cap guarantees the search ends if there is no way through.
     public func part2(_ input: [String]) -> Int {
-        let columns = input.reduce(0) { max($0, $1.count) }
-        let cleanInput = input.compactMap { $0.isEmpty ? nil : $0 }
-        let size = Point(x: columns, y: cleanInput.count)
-        let grid = Grid<String>(cleanInput, size: size)
-        let portals = calculatePortals(grid)
-        let portalEntrances = calculatePortalEntrances(for: portals)
-        let start = portals.first(where: { $0.label == "AA" })!.entrance1
-        let end = portals.first(where: { $0.label == "ZZ" })!.entrance1
-        let routes = calculateRoutes(for: grid, portals: portals, entrances: portalEntrances)
-        
-        return grid.dijkstra(
-            start: Vector(x: start.x, y: start.y, z: 0),
-            end: Vector(x: end.x, y: end.y, z: 0),
-            calculateScore: { from, to in
-                let fromPoint = portalEntrances[Point(from)] ?? Point(from)
-                let toPoint = Point(to)
-                guard fromPoint != toPoint else { return 0 }
-                return (routes[fromPoint]?.first(where: { $0.to == toPoint && $0.from == fromPoint })?.distance ?? 1) + 1
-            },
-            canEnter: { vector in vector.z == 0 || ![start, end].contains(Point(vector)) },
-            nextOptions: { previous, current in
-                let previousPoint = Point(previous)
-                let currentPoint = Point(current)
-                
-                if previousPoint == currentPoint {
-                    return routes[currentPoint]!
-                        .map({ $0.to })
-                        .map({ Vector(x: $0.x, y: $0.y, z: current.z) })
-                } else {
-                    let dy = currentPoint.isOnOuterEdge(of: grid) ? -1 : 1
-                    guard current.z + dy >= 0 else { return [] }
-                    let newPoint = portalEntrances[currentPoint]!
-                    return routes[newPoint]!
-                        .map({ $0.to })
-                        .map({ Vector(x: $0.x, y: $0.y, z: current.z + dy) })
+        let maze = Maze(input)
+        let maxLevel = maze.partner.count / 2
+
+        // Walking distances between portal tiles on a single level.
+        let walks: [Point: [(to: Point, distance: Int)]] = Dictionary(
+            uniqueKeysWithValues: maze.portalTiles.map { portal in
+                let distances = BreadthFirstSearch.distances(from: portal) { maze.openNeighbours(of: $0) }
+                let reachable = maze.portalTiles.compactMap { other in
+                    distances[other].flatMap { $0 > 0 ? (to: other, distance: $0) : nil }
                 }
+                return (portal, reachable)
             }
         )
-    }
-}
 
-extension Point {
-    func isOnOuterEdge(of grid: Grid<String>) -> Bool {
-        [2, grid.bottomRight.x - 3].contains(x) || [2, grid.rows - 3].contains(y)
-    }
-}
+        let start = State(point: maze.start, level: 0)
+        let goal = State(point: maze.end, level: 0)
+        var best = [start: 0]
+        let queue = PriorityQueue<Candidate>()
+        queue.enqueue(Candidate(state: start, cost: 0), priority: 0)
 
-extension Day20 {
-    typealias Portals = Set<Portal>
-    typealias Routes = [Point: [Route]]
-    
-    struct Route: Hashable {
-        let from: Point
-        let to: Point
-        let distance: Int
-        
-        var reversed: Route { Route(from: to, to: from, distance: distance) }
-    }
-    
-    struct PortalPoint: Hashable {
-        let point: Point
-        let direction: Direction
-    }
-    
-    struct Portal: Hashable {
-        let label: String
-        let entrance1: Point
-        let entrance1Direction: Direction
-        let entrance2: Point
-        let entrance2Direction: Direction
-    }
-    
-    func calculateRoutes(for grid: Grid<String>, portals: Portals, entrances: [Point: Point]) -> Routes {
-        var routes = Routes()
-        var portalPoints = Set<Point>()
-        portals.forEach {
-            portalPoints.insert($0.entrance1)
-            portalPoints.insert($0.entrance2)
+        while let candidate = queue.dequeue() {
+            let state = candidate.state
+            guard candidate.cost == best[state] else { continue }
+            if state == goal { return candidate.cost }
+
+            func move(to next: State, cost: Int) {
+                guard cost < best[next, default: Int.max] else { return }
+                best[next] = cost
+                queue.enqueue(Candidate(state: next, cost: cost), priority: cost)
+            }
+
+            for walk in walks[state.point, default: []] {
+                move(to: State(point: walk.to, level: state.level), cost: candidate.cost + walk.distance)
+            }
+
+            if let partner = maze.partner[state.point] {
+                let level = state.level + (maze.isOuter(state.point) ? -1 : 1)
+                if (0...maxLevel).contains(level) {
+                    move(to: State(point: partner, level: level), cost: candidate.cost + 1)
+                }
+            }
         }
 
-        for start in portalPoints {
-            var queue = [[Point]]()
-            queue.append([start])
-            var calculatingRoutes = Set<Route>()
-            
-            while !queue.isEmpty {
-                let currentPath = queue.removeFirst()
-                let currentPoint = currentPath.last!
-                
-                for next in currentPoint.cardinalNeighbors(in: grid, matching: ["."]) where !currentPath.contains(next) {
-                    let path = currentPath + [next]
-                    queue.append(path)
-                    if entrances.keys.contains(next) {
-                        let route = Route(from: path.first!, to: next, distance: path.count-1)
-                        calculatingRoutes.insert(route)
-                        calculatingRoutes.insert(route.reversed)
+        return -1
+    }
+}
+
+/// The donut maze, read from its text picture.
+private struct Maze {
+    /// The tiles that can be walked on.
+    private var open = Set<Point>()
+    /// The label of each opening beside a portal.
+    private var labels = [Point: String]()
+    /// Whether each portal opening is on the outside edge of the donut.
+    private var outer = Set<Point>()
+    /// The other end of each portal (not including `AA` and `ZZ`).
+    private(set) var partner = [Point: Point]()
+    private(set) var start = Point.zero
+    private(set) var end = Point.zero
+
+    /// Every tile that is a portal opening, including the start and the exit.
+    var portalTiles: [Point] { Array(labels.keys) }
+
+    init(_ lines: [String]) {
+        let rows = lines.filter { !$0.isEmpty }.map { Array($0) }
+        let width = rows.map(\.count).max() ?? 0
+        let height = rows.count
+
+        func character(_ point: Point) -> Character {
+            guard rows.indices.contains(point.y), rows[point.y].indices.contains(point.x) else { return " " }
+            return rows[point.y][point.x]
+        }
+
+        // Find each open tile, and any two-letter label sitting beside it.
+        for (y, row) in rows.enumerated() {
+            for (x, tile) in row.enumerated() where tile == "." {
+                let point = Point(x: x, y: y)
+                open.insert(point)
+
+                for direction in Direction.allCases {
+                    let near = point.moved(direction)
+                    let far = near.moved(direction)
+                    guard character(near).isLetter, character(far).isLetter else { continue }
+
+                    // Labels read left to right and top to bottom.
+                    let isForwards = direction == .right || direction == .down
+                    labels[point] = isForwards ? "\(character(near))\(character(far))" : "\(character(far))\(character(near))"
+                    if far.x == 0 || far.y == 0 || far.x == width - 1 || far.y == height - 1 {
+                        outer.insert(point)
                     }
                 }
             }
-            
-            for route in calculatingRoutes {
-                var list = routes[route.from, default: []]
-                if !list.contains(route) {
-                    list.append(route)
+        }
+
+        // Pair up the two openings that share a label.
+        var firstOpening = [String: Point]()
+        for (point, label) in labels {
+            switch label {
+            case "AA": start = point
+            case "ZZ": end = point
+            default:
+                if let other = firstOpening[label] {
+                    partner[point] = other
+                    partner[other] = point
+                } else {
+                    firstOpening[label] = point
                 }
-                routes[route.from] = list
             }
         }
-        
-        return routes
     }
-    
-    func calculatePortalEntrances(for portals: Portals) -> [Point: Point] {
-        var entrances = [Point: Point]()
-        
-        for portal in portals {
-            guard !["AA", "ZZ"].contains(portal.label) else { continue }
-            entrances[portal.entrance1] = portal.entrance2
-            entrances[portal.entrance2] = portal.entrance1
-        }
-        
-        return entrances
+
+    /// The walkable tiles directly next to `point`.
+    func openNeighbours(of point: Point) -> [Point] {
+        Direction.allCases.map { point.moved($0) }.filter { open.contains($0) }
     }
-    
-    func calculatePortals(_ grid: Grid<String>) -> Portals {
-        var portals = Portals()
-        var portalLabelPoints = [Point: String]()
-        for (index, value) in grid.items.enumerated() where !["#","."," "].contains(value) {
-            portalLabelPoints[grid.point(for: index)] = value
-        }
-        var seen = Set<String>()
-        
-        var portalPoints = [String: PortalPoint]()
-        for (point, value) in portalLabelPoints {
-            var label = value
-            if let value2 = portalLabelPoints[point.right()] {
-                label += value2
-                guard !seen.contains(label) else { continue }
-                var portalPoint = point.right().right()
-                var direction: Direction = .right
-                if point.left().x >= 0, grid[point.left()] == "." {
-                    portalPoint = point.left()
-                    direction = .left
-                }
-                
-                if ["AA", "ZZ"].contains(label) {
-                    let portal = Portal(label: label, entrance1: portalPoint, entrance1Direction: direction, entrance2: portalPoint, entrance2Direction: direction)
-                    portals.insert(portal)
-                    seen.insert(label)
-                }
-                
-                if let pp1 = portalPoints[label] {
-                    if pp1.point == portalPoint { continue }
-                    let portal = Portal(label: label, entrance1: pp1.point, entrance1Direction: pp1.direction, entrance2: portalPoint, entrance2Direction: direction)
-                    portals.insert(portal)
-                    seen.insert(label)
-                } else {
-                    portalPoints[label] = PortalPoint(point: portalPoint, direction: direction)
-                }
-                
-            } else if let value2 = portalLabelPoints[point.left()] {
-                label = value2 + label
-                guard !seen.contains(label) else { continue }
-                var portalPoint = point.left().left()
-                var direction: Direction = .left
-                if point.right().x < grid.columns, grid[point.right()] == "." {
-                    portalPoint = point.right()
-                    direction = .right
-                }
-                
-                if ["AA", "ZZ"].contains(label) {
-                    let portal = Portal(label: label, entrance1: portalPoint, entrance1Direction: direction, entrance2: portalPoint, entrance2Direction: direction)
-                    portals.insert(portal)
-                    seen.insert(label)
-                }
-                
-                if let pp1 = portalPoints[label] {
-                    if pp1.point == portalPoint { continue }
-                    let portal = Portal(label: label, entrance1: pp1.point, entrance1Direction: pp1.direction, entrance2: portalPoint, entrance2Direction: direction)
-                    portals.insert(portal)
-                    seen.insert(label)
-                } else {
-                    portalPoints[label] = PortalPoint(point: portalPoint, direction: direction)
-                }
-                
-            } else if let value2 = portalLabelPoints[point.up()] {
-                label = value2 + label
-                guard !seen.contains(label) else { continue }
-                var portalPoint = point.up().up()
-                var direction: Direction = .up
-                if point.down().y < grid.rows, grid[point.down()] == "." {
-                    portalPoint = point.down()
-                    direction = .down
-                }
-                
-                if ["AA", "ZZ"].contains(label) {
-                    let portal = Portal(label: label, entrance1: portalPoint, entrance1Direction: direction, entrance2: portalPoint, entrance2Direction: direction)
-                    portals.insert(portal)
-                    seen.insert(label)
-                }
-                
-                if let pp1 = portalPoints[label] {
-                    if pp1.point == portalPoint { continue }
-                    let portal = Portal(label: label, entrance1: pp1.point, entrance1Direction: pp1.direction, entrance2: portalPoint, entrance2Direction: direction)
-                    portals.insert(portal)
-                    seen.insert(label)
-                } else {
-                    portalPoints[label] = PortalPoint(point: portalPoint, direction: direction)
-                }
-                
-            } else if let value2 = portalLabelPoints[point.down()] {
-                label += value2
-                guard !seen.contains(label) else { continue }
-                var portalPoint = point.down().down()
-                var direction: Direction = .down
-                if point.up().y >= 0, grid[point.up()] == "." {
-                    portalPoint = point.up()
-                    direction = .up
-                }
-                
-                if ["AA", "ZZ"].contains(label) {
-                    let portal = Portal(label: label, entrance1: portalPoint, entrance1Direction: direction, entrance2: portalPoint, entrance2Direction: direction)
-                    portals.insert(portal)
-                    seen.insert(label)
-                }
-                
-                if let pp1 = portalPoints[label] {
-                    if pp1.point == portalPoint { continue }
-                    let portal = Portal(label: label, entrance1: pp1.point, entrance1Direction: pp1.direction, entrance2: portalPoint, entrance2Direction: direction)
-                    portals.insert(portal)
-                    seen.insert(label)
-                } else {
-                    portalPoints[label] = PortalPoint(point: portalPoint, direction: direction)
-                }
-                
-            } else {
-                fatalError( "Could not find portal label for \(point)")
-            }
-        }
-        
-        return portals
+
+    /// Whether the portal at `point` is on the outer edge of the donut.
+    func isOuter(_ point: Point) -> Bool {
+        outer.contains(point)
     }
 }

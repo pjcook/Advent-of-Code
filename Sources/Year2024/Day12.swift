@@ -1,114 +1,84 @@
-import Foundation
 import StandardLibraries
 
-public class Day12 {
+/// Day 12: Garden Groups.
+///
+/// The map is divided into regions of identical, orthogonally connected plants. Each region is
+/// priced by its area multiplied by either its perimeter (part 1) or its number of straight
+/// sides (part 2, the bulk discount).
+///
+/// Regions are found with a flood fill. The perimeter is the number of cell edges that do not
+/// touch another cell of the region. The number of sides of a shape equals its number of
+/// corners, which are far easier to count than edges are to trace.
+public struct Day12 {
     public init() {}
-    private var visited = Set<Point>()
-    
+
+    /// Part 1: the total price of all regions, using area times perimeter.
     public func part1(_ input: [String]) -> Int {
-        calculate(input, calculation: calculatePlotCost)
+        totalPrice(input, fenceLength: perimeter)
     }
-    
+
+    /// Part 2: the total price of all regions, using area times number of sides.
     public func part2(_ input: [String]) -> Int {
-        calculate(input, calculation: calculatePlotCostWithBulkDiscount)
+        totalPrice(input, fenceLength: sides)
     }
 }
 
 extension Day12 {
-    func calculate(_ input: [String], calculation: (Point,Grid<String>) -> Int) -> Int {
-        visited = []
-        let grid = Grid<String>(input)
-        var cost = 0
-        
-        for x in (0..<grid.columns) {
-            for y in (0..<grid.rows) {
-                let point = Point(x: x, y: y)
-                guard !visited.contains(point) else { continue }
-                
-                cost += calculation(point, grid)
-            }
-        }
-        
-        return cost
+    /// The four diagonal corner positions of a cell, each described by the two orthogonal
+    /// directions that meet there.
+    private static let corners: [(Direction, Direction)] = [
+        (.up, .right), (.right, .down), (.down, .left), (.left, .up),
+    ]
+
+    /// The sum of each region's area times its `fenceLength`.
+    private func totalPrice(_ input: [String], fenceLength: (Set<Point>) -> Int) -> Int {
+        regions(in: Grid<String>(input)).reduce(0) { $0 + $1.count * fenceLength($1) }
     }
-    
-    func calculatePlotCost(for point: Point, in grid: Grid<String>) -> Int {
-        let plotID = grid[point]
-        var sides = 0
-        var plots = 0
-        var toVisit = [point]
-        
-        while !toVisit.isEmpty {
-            let point = toVisit.removeFirst()
-            plots += 1
-            visited.insert(point)
-            let neighbors = point.cardinalNeighbors(in: grid, matching: [plotID])
-            
-            sides += 4 - neighbors.count
-            for n in neighbors {
-                if !toVisit.contains(n), !visited.contains(n) {
-                    toVisit.append(n)
+
+    /// Splits the map into its regions of connected, identical plants.
+    private func regions(in grid: Grid<String>) -> [Set<Point>] {
+        var seen = Set<Point>()
+        var regions = [Set<Point>]()
+
+        for y in 0..<grid.rows {
+            for x in 0..<grid.columns {
+                let start = Point(x, y)
+                guard !seen.contains(start) else { continue }
+
+                let plant = grid[start]
+                let region = BreadthFirstSearch.reachable(from: start) {
+                    $0.cardinalNeighbors(in: grid, matching: [plant])
                 }
+                seen.formUnion(region)
+                regions.append(region)
             }
         }
-        
-        return sides * plots
+
+        return regions
     }
-    
-    func calculatePlotCostWithBulkDiscount(for point: Point, in grid: Grid<String>) -> Int {
-        let plotID = grid[point]
-        var plots = [Point]()
-        var toVisit = [point]
-        
-        // find all plots
-        while !toVisit.isEmpty {
-            let point = toVisit.removeFirst()
-            plots.append(point)
-            visited.insert(point)
-            let neighbors = point.cardinalNeighbors(in: grid, matching: [plotID])
-            
-            for n in neighbors {
-                if !toVisit.contains(n), !visited.contains(n) {
-                    toVisit.append(n)
-                }
+
+    /// The number of cell edges around the region that border something outside it.
+    private func perimeter(_ region: Set<Point>) -> Int {
+        region.reduce(0) { total, point in
+            total + Direction.allCases.count { !region.contains(point.moved($0)) }
+        }
+    }
+
+    /// The number of straight sides of the region, counted as its number of corners.
+    ///
+    /// Looking at one corner of a cell and the two orthogonal neighbours and one diagonal
+    /// neighbour that meet there, it is a corner of the region when either
+    /// - neither orthogonal neighbour is in the region (an outside, convex corner), or
+    /// - both orthogonal neighbours are in the region but the diagonal one is not (an inside,
+    ///   concave corner).
+    private func sides(_ region: Set<Point>) -> Int {
+        region.reduce(0) { total, point in
+            total + Self.corners.count { first, second in
+                let hasFirst = region.contains(point.moved(first))
+                let hasSecond = region.contains(point.moved(second))
+                let hasDiagonal = region.contains(point.moved(first).moved(second))
+                return (!hasFirst && !hasSecond) || (hasFirst && hasSecond && !hasDiagonal)
             }
         }
-        
-        // calculate sides
-        var sides = 0
-        
-        // calculate outer edge
-        var position = point
-        var direction: Direction = .right
-        var remainingTiles = Set(plots)
-        
-        while !remainingTiles.isEmpty {
-            let foundEdges = followEdge(from: position, with: direction, tiles: plots) {
-                sides += 1
-            }
-            
-            foundEdges.forEach { remainingTiles.remove($0) }
-            for point in remainingTiles {
-                let neighbors = point.cardinalNeighbors(in: grid, matching: [plotID])
-                if neighbors.count == 4 {
-                    remainingTiles.remove(point)
-                }
-            }
-            
-            if remainingTiles.isEmpty { continue }
-            position = remainingTiles.first!
-            let neighbors = position.cardinalNeighbors(in: grid, matching: [plotID])
-            if !neighbors.contains(position + Direction.up.point) {
-                direction = .right
-            } else if !neighbors.contains(position + Direction.right.point) {
-                direction = .down
-            } else if !neighbors.contains(position + Direction.down.point) {
-                direction = .left
-            } else if !neighbors.contains(position + Direction.left.point) {
-                direction = .up
-            }
-        }
-        
-        return sides * plots.count
     }
 }

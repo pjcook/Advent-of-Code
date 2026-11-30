@@ -1,111 +1,50 @@
-//
-//  Day19.swift
-//  Year2019
-//
-//  Created by PJ COOK on 18/12/2019.
-//  Copyright © 2019 Software101. All rights reserved.
-//
-
-import Foundation
 import StandardLibraries
 
-public final class Day19 {
+/// Day 19: Tractor Beam.
+///
+/// A drone program is given an `x, y` coordinate and reports 1 if that point is pulled by the
+/// tractor beam, or 0 if not. The program halts after each answer, so every probe runs a fresh
+/// copy of it. Part 1 counts the affected points in a 50x50 area; part 2 finds where a 100x100
+/// square first fits entirely inside the beam.
+public struct Day19 {
     public init() {}
-    private let computer = Computer(forceWriteMode: false)
-    private var program = [Int]()
-    private var output = [Int]()
-    private var finished = false
-    private var isPart2 = false
-    private var inputInstructions: [Int] = []
-    private var inputInstructionPointer = 0
 
+    /// Part 1: the number of points in the 50x50 area closest to the emitter that are in the beam.
     public func part1(_ input: [Int]) -> Int {
-        program = input
-        output = []
-        finished = false
-        isPart2 = false
-        inputInstructionPointer = 0
-        inputInstructions = []
-        computer.reset()
-        computer.delegate = self
-        computer.loadProgram(input)
-        
-
+        let beam = TractorBeam(program: input)
+        var count = 0
         for y in 0..<50 {
-            var foundStart = false
-            for x in 0..<50 {
-                inputInstructions.append(x)
-                inputInstructions.append(y)
-                while !finished {
-                    computer.tick()
-                }
-                finished = false
-                if foundStart, output.last == 0 {
-                    break
-                } else if output.last == 1 {
-                    foundStart = true
-                }
+            for x in 0..<50 where beam.isPulling(x: x, y: y) {
+                count += 1
             }
         }
-
-        
-        return output.reduce(0, +)
+        return count
     }
-    
+
+    /// Part 2: `x * 10000 + y` for the top-left corner of the closest 100x100 square in the beam.
+    ///
+    /// The beam is a widening cone from the emitter, so its left edge only ever moves right as
+    /// `y` increases. That lets us walk down the rows tracking the left edge, rather than scanning
+    /// every point. If a square has its bottom-left corner at the beam's left edge on row `y`,
+    /// its top-right corner is at `(x + 99, y - 99)`: the beam is narrow enough that the square fits
+    /// exactly when that corner is also in the beam, because every point between the two corners
+    /// lies inside the cone. The first row where this holds gives the closest square.
+    ///
+    /// - Returns: The encoded answer, or `-1` if no square is found within 10,000 rows.
     public func part2(_ input: [Int]) -> Int {
-        program = input
-        finished = false
-        isPart2 = false
-        computer.reset()
-        computer.delegate = self
-        computer.loadProgram(input)
-        var startIndex = 0
-        var longest = 0
-        var skip = 0
-        
-        outerloop: for y in 0..<10000 {
-            output = []
-            var foundStart = false
-            startIndex = 0
-            while skip > 0 {
-                skip -= 1
-                continue outerloop
+        let beam = TractorBeam(program: input)
+        let size = 100
+        var leftEdge = 0
+
+        for y in 0..<10_000 {
+            // Rows near the emitter can be empty, so allow a generous search for the first hit.
+            guard let x = (leftEdge...(leftEdge + 10 * (y + 1))).first(where: { beam.isPulling(x: $0, y: y) }) else {
+                continue
             }
-            for x in 0..<10000 {
-                inputInstructionPointer = 0
-                inputInstructions = []
-                inputInstructions.append(x)
-                inputInstructions.append(y)
-                while !finished {
-                    computer.tick()
-                }
-                finished = false
-                if foundStart, output.last == 0 {
-                    longest = max(longest, x - startIndex)
-                    skip = 199 - (x - startIndex)
-                    if skip < 50 {
-                        skip = 2
-                    }
-                    if x - startIndex >= 100 {
-                        let dx = x - 100
-                        inputInstructionPointer = 0
-                        inputInstructions = []
-                        inputInstructions.append(dx)
-                        inputInstructions.append(y+99)
-                        while !finished {
-                            computer.tick()
-                        }
-                        
-                        if output.last == 1 {
-                            return (x - 100) * 10000 + y
-                        }
-                        finished = false
-                    }
-                    break
-                } else if startIndex == 0, output.last == 1 {
-                    foundStart = true
-                    startIndex = x
-                }
+            leftEdge = x
+
+            if y >= size - 1, beam.isPulling(x: x + size - 1, y: y - (size - 1)) {
+                return x * 10_000 + (y - (size - 1))
             }
         }
 
@@ -113,20 +52,16 @@ public final class Day19 {
     }
 }
 
-extension Day19: ComputerDelegate {
-    public func readInput(id: Int) -> Int {
-        let value = inputInstructions[inputInstructionPointer]
-        inputInstructionPointer += 1
-        return value
+/// The drone program, which answers whether a single point is in the beam.
+private struct TractorBeam {
+    let runner: IntcodeRunner
+
+    init(program: [Int]) {
+        runner = IntcodeRunner(program: program)
     }
-    
-    public func computerFinished(id: Int) {
-        finished = inputInstructionPointer >= inputInstructions.count
-        computer.reset()
-        computer.loadProgram(program)
-    }
-    
-    public func processOutput(id: Int, value: Int) {
-        output.append(value)
+
+    /// Whether the point `(x, y)` is pulled by the beam.
+    func isPulling(x: Int, y: Int) -> Bool {
+        runner.run(inputs: [x, y]).first == 1
     }
 }

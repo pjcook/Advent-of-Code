@@ -1,117 +1,77 @@
-import Foundation
 import StandardLibraries
 
+/// Day 5: Doesn't He Have Intern-Elves For This?
+///
+/// Santa needs to know how many strings in a list are "nice". Each part defines "nice" with a
+/// different set of rules, and each rule can be checked with a single pass over the characters.
 public struct Day5 {
     public init() {}
-    private let vowels = ["a", "e", "i", "o", "u"]
-    private let disallowedPairs = ["ab", "cd", "pq", "xy"]
-    
-    /*
-     Nice string:
-     • 3 vowels [aeiou]
-     • at least 1 letter that appears twice in a row like xx
-     • does not contain any of the following: ["ab", "cd", "pq", "xy"]
-     */
+
+    private let vowels: Set<Character> = ["a", "e", "i", "o", "u"]
+    private let disallowedPairs: Set<String> = ["ab", "cd", "pq", "xy"]
+
+    /// Part 1: how many strings are nice under the original rules?
     public func part1(_ input: [String]) -> Int {
-        input.reduce(0) { partialResult, value in
-            partialResult + (isNiceString_part1(value) ? 1 : 0)
-        }
+        input.filter(isNiceString_part1).count
     }
-    
+
+    /// Part 1 rules. A string is nice if it:
+    /// - contains at least three vowels (`aeiou`),
+    /// - contains at least one letter that appears twice in a row (such as `xx`), and
+    /// - does not contain `ab`, `cd`, `pq` or `xy`.
+    ///
+    /// Looking at each adjacent pair of letters is enough to test the last two rules, and the
+    /// vowel count is accumulated along the way.
     public func isNiceString_part1(_ value: String) -> Bool {
-        var vowelCount = 0
+        let letters = Array(value)
+        let vowelCount = letters.filter(vowels.contains).count
         var hasDouble = false
-        var a = ""
-        var b = String(value[0])
-        
-        if vowels.contains(b) {
-            vowelCount += 1
-        }
-        
-        for i in (1..<value.count) {
-            a = b
-            b = String(value[i])
-            
-            if vowels.contains(b) {
-                vowelCount += 1
-            }
-            
-            if disallowedPairs.contains(a + b) {
+
+        for (previous, current) in zip(letters, letters.dropFirst()) {
+            if disallowedPairs.contains(String([previous, current])) {
                 return false
             }
-            
-            if a == b {
+            if previous == current {
                 hasDouble = true
             }
         }
-        
-        return hasDouble && vowelCount > 2
+
+        return hasDouble && vowelCount >= 3
     }
-    
-    /*
-     It contains a pair of any two letters that appears at least twice in the string without overlapping, like xyxy (xy) or aabcdefgaa (aa), but not like aaa (aa, but it overlaps).
-     It contains at least one letter which repeats with exactly one letter between them, like xyx, abcdefeghi (efe), or even aaa.
-     */
+
+    /// Part 2: how many strings are nice under the revised rules?
     public func part2(_ input: [String]) -> Int {
-        input.reduce(0) { partialResult, value in
-            partialResult + (isNiceString_part2(value) ? 1 : 0)
-        }
+        input.filter(isNiceString_part2).count
     }
-    
+
+    /// Part 2 rules. A string is nice if it:
+    /// - contains a pair of letters that appears at least twice without overlapping
+    ///   (`xyxy` and `aabcdefgaa` qualify, `aaa` does not), and
+    /// - contains a letter that repeats with exactly one letter between (`xyx`, `efe`, even `aaa`).
+    ///
+    /// For the first rule, `firstSeen` remembers the index where each pair first started. A pair
+    /// starting at least two positions after that cannot overlap with its first appearance.
     public func isNiceString_part2(_ value: String) -> Bool {
-        var doubles = [String:Int]()
-        var hasRepeat = false
-        var a = String(value[0])
-        var b = String(value[1])
-        var c = String(value[2])
-        var n = ""
-        
-        func check() {
-            doubles[b + c] = doubles[b + c, default: 0] + 1
-            
-            if a == c {
-                hasRepeat = true
-            }
-        }
-        
-        doubles[a + b] = doubles[a + b, default: 0] + 1
-        if !(a == b && b == c) {
-            check()
-        } else if a == c {
-            hasRepeat = true
-        }
+        let letters = Array(value)
+        var firstSeen = [String: Int]()
+        var hasNonOverlappingPair = false
+        var hasSplitRepeat = false
 
-        for i in (3..<value.count) {
-            n = String(value[i])
-            
-            if a == b && b == c && c == n {
-                doubles[b + c] = doubles[b + c, default: 0] + 1
-                hasRepeat = true
-                a = b
-                b = c
-                c = n
-                continue
+        for index in letters.indices {
+            if index >= 2 && letters[index] == letters[index - 2] {
+                hasSplitRepeat = true
             }
 
-            a = b
-            b = c
-            c = n
-            if a == b && b == c {
-                hasRepeat = true
-                continue
+            if index >= 1 {
+                let pair = String([letters[index - 1], letters[index]])
+                if let first = firstSeen[pair] {
+                    if first <= index - 3 { hasNonOverlappingPair = true }
+                } else {
+                    firstSeen[pair] = index - 1
+                }
             }
-            check()
         }
-        
-        let hasDouble = (doubles.first(where: { (_, value) in
-            value > 1
-        })) != nil
-        
-//        if hasRepeat && hasDouble {
-//            print(value, hasRepeat, hasDouble, doubles.first(where: { (_, value) in
-//                value > 1
-//            })!.key)
-//        }
-        return hasRepeat && hasDouble
+
+        return hasNonOverlappingPair && hasSplitRepeat
     }
 }

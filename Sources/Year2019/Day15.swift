@@ -1,214 +1,130 @@
-//
-//  Day15.swift
-//  Year2019
-//
-//  Created by PJ COOK on 15/12/2019.
-//  Copyright © 2019 Software101. All rights reserved.
-//
-
-import Foundation
 import StandardLibraries
 
+/// Day 15: Oxygen System.
+///
+/// A repair droid, controlled by an Intcode program, explores an unknown maze. It is sent a
+/// direction (1 north, 2 south, 3 west, 4 east) and replies with 0 (hit a wall, did not move),
+/// 1 (moved) or 2 (moved, and found the oxygen system). Part 1 asks for the fewest moves from the
+/// start to the oxygen system; part 2 for how long oxygen takes to fill the whole maze.
+///
+/// The droid maps the maze with a depth-first search. At each position it tries any neighbour it
+/// has not yet seen; when all four are known it retraces its steps to the previous position (the
+/// droid cannot teleport, so backtracking needs real moves). When it is back at the start with
+/// nothing left to try, the whole reachable maze is mapped. Standard breadth-first searches on
+/// the finished map then answer both parts.
 public final class Day15 {
+    /// What is known about a position in the maze.
+    private enum Tile {
+        case wall, open, oxygen
+    }
+
+    private var maze = [Point: Tile]()
+    private var droid = Point.zero
+    /// The moves from the start to the droid's position, used to retrace its steps.
+    private var path = [Direction]()
+    /// The move most recently sent, and whether it was a step back along `path`.
+    private var attempt = Direction.up
+    private var isBacktracking = false
     private var finished = false
-    private var readInputBlock: () -> Int = { 0 }
-    private var writeOutputBlock: (Int) -> Void = { _ in }
 
     public init() {}
-    
+
+    /// Part 1: the fewest moves from the start to the oxygen system.
     public func part1(_ input: [Int]) -> Int {
-        let grid = mapGrid(input)
-        let start = grid.points(for: Tile.start.rawValue).first!
-        let end = grid.points(for: Tile.os.rawValue).first!
-        return grid.dijkstra(start: start, end: end, calculateScore: { _ in 1 }, canEnter: { Tile.emptySpaces.contains(grid[$0]) })
+        let maze = exploreMaze(input)
+        return BreadthFirstSearch.shortestDistance(
+            from: .zero,
+            isGoal: { maze[$0] == .oxygen },
+            neighbours: { Self.openNeighbours(of: $0, in: maze) }
+        ) ?? -1
     }
-    
+
+    /// Part 2: the minutes needed for oxygen to reach every open position.
+    ///
+    /// Oxygen spreads one position per minute in all directions, so the time to fill the maze is
+    /// the distance from the oxygen system to the furthest open position.
     public func part2(_ input: [Int]) -> Int {
-        var grid = mapGrid(input)
-        let start = grid.points(for: Tile.start.rawValue).first!
-        grid[start] = Tile.empty.rawValue
-        let oxygenStart = grid.points(for: Tile.os.rawValue).first!
-        var longest = 0
-        
-        grid.points(for: Tile.empty.rawValue).forEach {
-            longest = max(longest, grid.dijkstra(start: oxygenStart, end: $0, calculateScore: { _ in 1 }, canEnter: { Tile.emptySpaces.contains(grid[$0]) }))
+        let maze = exploreMaze(input)
+        guard let oxygen = maze.first(where: { $0.value == .oxygen })?.key else { return -1 }
+        let distances = BreadthFirstSearch.distances(from: oxygen) { Self.openNeighbours(of: $0, in: maze) }
+        return distances.values.max() ?? 0
+    }
+
+    /// The positions next to `point` that the droid has found to be open.
+    private static func openNeighbours(of point: Point, in maze: [Point: Tile]) -> [Point] {
+        Direction.allCases.map { point.moved($0) }.filter { maze[$0, default: .wall] != .wall }
+    }
+
+    /// Runs the droid until it has mapped every reachable position.
+    private func exploreMaze(_ program: [Int]) -> [Point: Tile] {
+        maze = [.zero: .open]
+        droid = .zero
+        path = []
+        isBacktracking = false
+        finished = false
+
+        let computer = Computer(forceWriteMode: false)
+        computer.delegate = self
+        computer.loadProgram(program)
+
+        while !finished {
+            computer.tick()
         }
-        
-        return longest
+
+        return maze
     }
 }
 
 extension Day15: ComputerDelegate {
+    /// Chooses the droid's next move: somewhere unexplored if possible, otherwise one step back.
+    ///
+    /// When there is nowhere left to go, the droid sends `99`, which is not a valid direction and
+    /// makes the program stop.
     public func readInput(id: Int) -> Int {
-        readInputBlock()
+        if let unexplored = Direction.allCases.first(where: { maze[droid.moved($0)] == nil }) {
+            attempt = unexplored
+            isBacktracking = false
+        } else if let last = path.last {
+            attempt = last.opposite
+            isBacktracking = true
+        } else {
+            return 99
+        }
+
+        return attempt.moveCommand
     }
-    
+
     public func computerFinished(id: Int) {
         finished = true
     }
-    
+
+    /// Records what the droid found at the position it tried to move to.
     public func processOutput(id: Int, value: Int) {
-        writeOutputBlock(value)
+        let target = droid.moved(attempt)
+
+        if value == 0 {
+            maze[target] = .wall
+            return
+        }
+
+        maze[target] = value == 2 ? .oxygen : .open
+        droid = target
+        if isBacktracking {
+            path.removeLast()
+        } else {
+            path.append(attempt)
+        }
     }
 }
 
-extension Day15 {
-    func mapGrid(_ input: [Int]) -> Grid<String> {
-        var grid = Grid<String>(size: Point(100,100), fill: Tile.unknown.rawValue)
-        var droid = MazeRunner(point: grid.bottomRight / 2, direction: .right)
-        grid[droid.point] = Tile.start.rawValue
-        var robotState: DroidResponse = .none
-        var pointsToTry: [Point: [Direction]] = [droid.point: Direction.allCases]
-        var navigationSteps: [Point] = []
-        
-        func findPointToTry() -> Point? {
-            for pointToTry in pointsToTry {
-                if !pointToTry.value.isEmpty { return pointToTry.key }
-            }
-            return nil
-        }
-        
-        func update(point: Point, to: Tile) {
-            if !Tile.emptySpaces.contains(grid[point]) {
-                grid[point] = to.rawValue
-            }
-        }
-        
-        func getRemainingOption(point: Point) -> Direction? {
-            var remainingOptions = pointsToTry[droid.point, default: []]
-            guard !remainingOptions.isEmpty else { return nil }
-            droid.direction = remainingOptions.removeFirst()
-            pointsToTry[droid.point] = remainingOptions
-            return droid.direction
-        }
-        
-        func readInput() -> Int {
-            guard !pointsToTry.isEmpty else { return 99 }
-            
-            switch robotState {
-            case .none:
-                return droid.direction.moveValue
-                
-            case .hitWall:
-                update(point: droid.point + droid.direction.point, to: .wall)
-                
-                // use a remaining option
-                if let remainingOption = getRemainingOption(point: droid.point) {
-                    droid.direction = remainingOption
-                    return remainingOption.moveValue
-                }
-                
-                // Check pointsToTry
-                if let point = findPointToTry() {
-                    navigationSteps = grid.routeTo(start: droid.point, end: point, emptyBlocks: Tile.emptySpaces)
-                    if !navigationSteps.isEmpty {
-                        let next = navigationSteps.removeFirst()
-                        droid.direction = droid.point.directionTo(next)
-                        return droid.direction.moveValue
-                    }
-                } else {
-                    return 99
-                }
-                
-            case .moved:
-                update(point: droid.point, to: .empty)
-                update(point: droid.point + droid.direction.point, to: .empty)
-                
-            case .movedFoundOxygenSystem:
-                update(point: droid.point, to: .empty)
-                update(point: droid.point + droid.direction.point, to: .os)
-            }
-            
-            droid.point = droid.point + droid.direction.point
-            if !navigationSteps.isEmpty {
-                let next = navigationSteps.removeFirst()
-                droid.direction = droid.point.directionTo(next)
-                return droid.direction.moveValue
-            }
-            if pointsToTry[droid.point] == nil, grid[droid.point] == Tile.empty.rawValue {
-                pointsToTry[droid.point] = Direction.allCases
-            }
-            if let remainingOption = getRemainingOption(point: droid.point) {
-                droid.direction = remainingOption
-                return remainingOption.moveValue
-            }
-            return droid.direction.moveValue
-        }
-        
-        func processOutput(_ output: Int) {
-            robotState = DroidResponse(rawValue: output)!
-        }
-
-        let computer = Computer(forceWriteMode: false)
-        computer.delegate = self
-        computer.loadProgram(input)
-        readInputBlock = readInput
-        writeOutputBlock = processOutput
-        
-        while !finished {
-            computer.tick()
-        }
-        return grid
-    }
-}
-
-extension Direction {
-    init?(_ value: Int) {
-        switch value {
-        case 1: self = .up
-        case 2: self = .down
-        case 3: self = .left
-        case 4: self = .right
-        default : return nil
-        }
-    }
-    
-    var moveValue: Int {
+private extension Direction {
+    /// The number the droid's program expects for a move in this direction.
+    var moveCommand: Int {
         switch self {
-        case .up: return 1
-        case .down: return 2
-        case .left: return 3
-        case .right: return 4
-        }
-    }
-}
-
-enum Tile: String {
-    case unknown = "?"
-    case empty = "."
-    case wall = "#"
-    case os = "O"
-    case start = "S"
-    
-    static var emptySpaces: [String] {
-        [
-        Tile.empty.rawValue,
-        Tile.os.rawValue,
-        Tile.start.rawValue
-        ]
-    }
-}
-
-enum DroidResponse: Int {
-    case none = -1
-    case hitWall = 0
-    case moved = 1
-    case movedFoundOxygenSystem = 2
-}
-
-public enum MoveStatus: Int {
-    case hitWall = 0
-    case moved = 1
-    case movedFoundOxygenSystem = 2
-    case unknown = -1
-    case start = 4
-    
-    public var sortOrder: Int {
-        switch self {
-        case .unknown: return 0
-        case .moved, .start: return 1
-        case .movedFoundOxygenSystem: return 2
-        case .hitWall: return 3
+        case .up: 1
+        case .down: 2
+        case .left: 3
+        case .right: 4
         }
     }
 }

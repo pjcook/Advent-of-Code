@@ -1,69 +1,82 @@
-import Foundation
-
+/// Day 6: Custom Customs.
+///
+/// Passengers answer yes/no questions `a`-`z`; each line is one passenger's "yes" answers and
+/// blank lines separate groups. Part 1 sums, per group, the number of questions *anyone* answered
+/// yes to (set union). Part 2 sums the questions *everyone* in the group answered yes to
+/// (set intersection).
+///
+/// ``count(input:reduce:)`` splits the input into groups and sums a per-group score, so each
+/// implementation below only needs to say how to score a single group. Several variants are kept
+/// to compare their speed.
 public struct Day6 {
     public init() {}
-    
-    public static func count(input: [String], reduce: (_ input: Array<String>.SubSequence) -> Int) -> Int {
-        return input
-            .split(whereSeparator: { $0.isEmpty })
+
+    /// Splits `input` into groups on blank lines and sums `reduce` over every group.
+    public static func count(input: [String], reduce: (_ input: ArraySlice<String>) -> Int) -> Int {
+        input
+            .split(whereSeparator: \.isEmpty)
             .map(reduce)
             .reduce(0, +)
     }
-    
-    public static func reduce_part1(_ input: Array<String>.SubSequence) -> Int {
+
+    /// Part 1 score: the number of distinct answers in the group (union of the members' sets).
+    public static func reduce_part1(_ input: ArraySlice<String>) -> Int {
         var responses = Set<UnicodeScalar>()
         input.forEach { responses.formUnion($0.unicodeScalars) }
         return responses.count
     }
-    
-    public static func reduce_part1_v2(_ input: Array<String>.SubSequence) -> Int {
-        Set(input.joined(separator: "")).count
+
+    /// Part 1 score, joining all the group's answers into one string and de-duplicating it.
+    public static func reduce_part1_v2(_ input: ArraySlice<String>) -> Int {
+        Set(input.joined()).count
     }
 
-    public static func reduce_part1_v3(_ input: Array<String>.SubSequence) -> Int {
+    /// Part 1 score, built with `reduce(into:)`.
+    public static func reduce_part1_v3(_ input: ArraySlice<String>) -> Int {
         input.reduce(into: Set<UnicodeScalar>()) { $0.formUnion($1.unicodeScalars) }.count
     }
-    
-    public static func reduce_part2(_ input: Array<String>.SubSequence) -> Int {
+
+    /// Part 2 score: the number of answers given by every member of the group.
+    ///
+    /// Each member's answers are distinct, so an answer given by everyone is counted exactly
+    /// `input.count` times across the group.
+    public static func reduce_part2(_ input: ArraySlice<String>) -> Int {
         let groupMemberCount = input.count
-        var responses = [UnicodeScalar:Int]()
-        input.forEach {
-            $0.unicodeScalars.forEach {
-                responses[$0] = (responses[$0, default: 0]) + 1
+        var responses = [UnicodeScalar: Int]()
+        for member in input {
+            for answer in member.unicodeScalars {
+                responses[answer, default: 0] += 1
             }
         }
-        return responses
-            .filter { $0.value == groupMemberCount }
-            .count
+        return responses.values.count { $0 == groupMemberCount }
     }
-    
-    public static func reduce_part2_v2(_ input: Array<String>.SubSequence) -> Int {
+
+    /// Part 2 score, counting over the group's answers joined into a single string.
+    public static func reduce_part2_v2(_ input: ArraySlice<String>) -> Int {
         let groupMemberCount = input.count
-        var responses = [UnicodeScalar:Int]()
-        input
-            .joined(separator: "")
-            .unicodeScalars.forEach { responses[$0] = (responses[$0, default: 0]) + 1 }
-            
-        return responses
-            .filter { $0.value == groupMemberCount }
-            .count
+        var responses = [UnicodeScalar: Int]()
+        for answer in input.joined().unicodeScalars {
+            responses[answer, default: 0] += 1
+        }
+        return responses.values.count { $0 == groupMemberCount }
     }
-        
+
+    /// Part 1 answer computed directly, with one set per group.
     public static func part1_daniel(input: [String]) -> Int {
         input
             .split(separator: "")
-            .map { $0.joined(separator: "") }
-            .map { Set($0).count }
+            .map { Set($0.joined()).count }
             .reduce(0, +)
     }
-    
+
+    /// Part 2 answer computed directly: intersect the members' answer sets within each group.
     public static func part2_daniel(input: [String]) -> Int {
         input
             .split(separator: "")
-            .map { group in
-                let head = Set(group.first!)
-                let tail = group.dropFirst().map(Set.init)
-                return tail.reduce(head) { $0.intersection($1) }.count
+            .compactMap { group in
+                group.first.map { head in
+                    group.dropFirst().reduce(Set(head)) { $0.intersection($1) }.count
+                }
             }
             .reduce(0, +)
     }

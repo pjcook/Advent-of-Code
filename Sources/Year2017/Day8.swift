@@ -1,95 +1,93 @@
-//
-//
-//  File.swift
-//  
-//
-//  Created by PJ on 26/11/2022.
-//
-
-import Foundation
-
+/// Day 8: I Heard You Like Registers.
+///
+/// Each instruction increases or decreases a register, but only if a condition on a (possibly
+/// different) register holds. Registers start at zero. Part 1 asks for the largest value in any
+/// register at the end, and part 2 for the largest value any register ever held. Both come from a
+/// single run of the program.
 public struct Day8 {
     public init() {}
-    
+
+    /// Part 1: the largest value in any register once all the instructions have run.
     public func part1(_ input: [String]) -> Int {
-        var registers = [String: Int]()
-        
-        for instruction in parse(input) {
-            guard instruction.command.isValid(a: registers[instruction.register, default: 0], b: instruction.checkValue) else { continue }
-            registers[instruction.id] = instruction.op.execute(a: registers[instruction.id, default: 0], b: instruction.value)
-        }
-        
-        return registers.values.max()!
+        run(parse(input)).registers.values.max() ?? 0
     }
-    
+
+    /// Part 2: the largest value held by any register at any point while running.
     public func part2(_ input: [String]) -> Int {
+        run(parse(input)).highest
+    }
+
+    /// Executes every instruction whose condition passes, returning the final registers and the
+    /// highest value written along the way.
+    private func run(_ instructions: [Instruction]) -> (registers: [String: Int], highest: Int) {
         var registers = [String: Int]()
-        var maximum = 0
-        
-        for instruction in parse(input) {
-            guard instruction.command.isValid(a: registers[instruction.register, default: 0], b: instruction.checkValue) else { continue }
-            let value = instruction.op.execute(a: registers[instruction.id, default: 0], b: instruction.value)
-            registers[instruction.id] = value
-            maximum = max(maximum, value)
+        var highest = 0
+
+        for instruction in instructions {
+            let tested = registers[instruction.conditionRegister, default: 0]
+            guard instruction.comparison.isTrue(tested, instruction.conditionValue) else { continue }
+
+            let value = registers[instruction.register, default: 0] + instruction.change
+            registers[instruction.register] = value
+            highest = max(highest, value)
         }
-        
-        return maximum
+
+        return (registers, highest)
     }
-    
-    enum OpCode: String {
-        case inc
-        case dec
-        
-        func execute(a: Int, b: Int) -> Int {
-            switch self {
-            case .dec: return a - b
-            case .inc: return a + b
-            }
-        }
-    }
-    
-    enum Command: String {
+
+    /// Comparisons that can appear in an instruction's `if` condition.
+    enum Comparison: String {
         case greaterThan = ">"
         case lessThan = "<"
         case equal = "=="
         case greaterThanOrEqual = ">="
         case lessThanOrEqual = "<="
         case notEqual = "!="
-        
-        func isValid(a: Int, b: Int) -> Bool {
+
+        func isTrue(_ lhs: Int, _ rhs: Int) -> Bool {
             switch self {
-            case .greaterThan: return a > b
-            case .lessThan: return a < b
-            case .equal: return a == b
-            case .greaterThanOrEqual: return a >= b
-            case .lessThanOrEqual: return a <= b
-            case .notEqual: return a != b
+            case .greaterThan: lhs > rhs
+            case .lessThan: lhs < rhs
+            case .equal: lhs == rhs
+            case .greaterThanOrEqual: lhs >= rhs
+            case .lessThanOrEqual: lhs <= rhs
+            case .notEqual: lhs != rhs
             }
         }
     }
-    
+
+    /// A line such as `b inc 5 if a > 1`. `inc` and `dec` are folded into a signed `change`.
     struct Instruction {
-        let id: String
-        let op: OpCode
-        let value: Int
         let register: String
-        let command: Command
-        let checkValue: Int
-        
-        init(_ input: String) {
-            let parts = input.split(separator: " ").map(String.init)
-            id = parts[0]
-            op = OpCode(rawValue: parts[1])!
-            value = Int(parts[2])!
-            register = parts[4]
-            command = Command(rawValue: parts[5])!
-            checkValue = Int(parts[6])!
+        let change: Int
+        let conditionRegister: String
+        let comparison: Comparison
+        let conditionValue: Int
+
+        init?(_ line: String) {
+            let parts = line.split(separator: " ").map(String.init)
+            guard parts.count == 7,
+                  let amount = Int(parts[2]),
+                  let comparison = Comparison(rawValue: parts[5]),
+                  let conditionValue = Int(parts[6])
+            else { return nil }
+
+            switch parts[1] {
+            case "inc": change = amount
+            case "dec": change = -amount
+            default: return nil
+            }
+
+            register = parts[0]
+            conditionRegister = parts[4]
+            self.comparison = comparison
+            self.conditionValue = conditionValue
         }
     }
 }
 
 extension Day8 {
     func parse(_ input: [String]) -> [Instruction] {
-        return input.map(Instruction.init)
+        input.compactMap(Instruction.init)
     }
 }
