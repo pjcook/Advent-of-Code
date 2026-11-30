@@ -1,5 +1,15 @@
 import Foundation
 
+/// A private leaderboard: who is on it and which stars each member has earned.
+///
+/// Decode the JSON you download from the leaderboard page into ``API/Leaderboard`` (using
+/// a `JSONDecoder`), then convert it with ``init(api:)`` to get friendlier types.
+///
+/// ```swift
+/// let api = try JSONDecoder().decode(API.Leaderboard.self, from: data)
+/// let leaderboard = Leaderboard(api: api)
+/// leaderboard.members.map(\.name)
+/// ```
 public struct Leaderboard {
     public let ownerID: Int
     public let event: Int
@@ -12,6 +22,7 @@ public struct Leaderboard {
     }
 }
 
+/// One person on a leaderboard, with their scores and daily progress.
 public struct Member {
     public let id: Int
     public let stars: Int
@@ -32,9 +43,13 @@ public struct Member {
     }
 }
 
+/// A member's progress on one day: when they earned each of the two stars, if they have.
 public struct Level {
+    /// The day number, 1 to 25.
     public let id: Int
+    /// When the first star was earned, or `nil` if it hasn't been.
     public let star1: Date?
+    /// When the second star was earned, or `nil` if it hasn't been.
     public let star2: Date?
     
     public init(id: Int, star1: Date?, star2: Date?) {
@@ -77,6 +92,10 @@ extension Level {
     }
 }
 
+/// Types that mirror the JSON returned by the leaderboard page, for use with `JSONDecoder`.
+///
+/// Timestamps in the JSON are strings of milliseconds since 1970, which these types turn into `Date`s. Convert
+/// them to the plain ``Leaderboard``, ``Member`` and ``Level`` types for everyday use.
 public enum API {
     public struct Leaderboard: Decodable {
         public let ownerID: Int
@@ -92,6 +111,7 @@ public enum API {
     
     public struct Member: Decodable {
         public let stars: Int
+        /// Progress keyed by day number (`"1"`…`"25"`), then by star number (`"1"` or `"2"`).
         public let day: [String: [String: StarTime]]
         public let name: String
         public let lastStarDateTime: Date?

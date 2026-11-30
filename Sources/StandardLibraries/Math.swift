@@ -1,27 +1,59 @@
 import Foundation
 
+/// Converts an angle in radians to degrees.
+///
+/// ```swift
+/// radiansToDegrees(.pi)   // 180.0
+/// ```
 public func radiansToDegrees(_ number: Double) -> Double {
     return number * 180 / .pi
 }
 
+/// Converts an angle in degrees to radians.
+///
+/// ```swift
+/// degreesToRadians(180)   // Double.pi
+/// ```
 public func degreesToRadians(_ number: Double) -> Double {
     return number * .pi / 180
 }
 
 extension Double {
+    /// The modulo of `self` by `value`, with the result taking the sign of `value`.
+    ///
+    /// Unlike `truncatingRemainder(dividingBy:)`, a negative `self` still gives a positive
+    /// result when `value` is positive, which is what you want for wrapping around a ring.
+    ///
+    /// ```swift
+    /// (-1.0).mod(3)   // 2.0
+    /// (7.0).mod(3)    // 1.0
+    /// ```
     public func mod(_ value: Double) -> Double {
         self - floor(self / value) * value
     }
 }
 
 extension Decimal {
+    /// The remainder of dividing `self` by `value`, using whole-number division that rounds down.
+    ///
+    /// Intended for non-negative values, where it matches the usual `%` operator. Use it when
+    /// `Double` precision isn't enough.
+    ///
+    /// ```swift
+    /// Decimal(10).mod(3)   // 1
+    /// ```
     public func mod(_ value: Decimal) -> Decimal {
         var d = self / value
         var f: Decimal = 0
         NSDecimalRound(&f, &d, 0, .down)
         return self - value * f
     }
-    
+
+    /// The value with everything after `dp` decimal places removed (rounded down, not to nearest).
+    ///
+    /// ```swift
+    /// Decimal(string: "3.789")!.round(to: 2)   // 3.78
+    /// ```
     public func round(to dp: Int) -> Decimal {
         var f: Decimal = 0
         var d = self
@@ -30,6 +62,15 @@ extension Decimal {
     }
 }
 
+/// Raises `base` to an integer `power` using exponentiation by squaring.
+///
+/// Unlike Foundation's `pow`, this stays in integer arithmetic so there is no loss of precision.
+/// Overflow traps as usual. `power` must not be negative.
+///
+/// ```swift
+/// pow(2, 10)   // 1024
+/// pow(7, 0)    // 1
+/// ```
 public func pow<T: BinaryInteger>(_ base: T, _ power: T) -> T {
     func expBySq(_ y: T, _ x: T, _ n: T) -> T {
         precondition(n >= 0)
@@ -47,32 +88,42 @@ public func pow<T: BinaryInteger>(_ base: T, _ power: T) -> T {
     return expBySq(1, base, power)
 }
 
+/// The lowest common multiple of two numbers, or `0` if either is zero.
+///
+/// ```swift
+/// lowestCommonMultiple(4, 6)   // 12
+/// ```
 public func lowestCommonMultiple(_ x: Int, _ y: Int) -> Int {
-    return x / greatestCommonDivisor(x, y) * y
+    guard x != 0 && y != 0 else { return 0 }
+    return abs(x / greatestCommonDivisor(x, y) * y)
 }
 
+/// The lowest common multiple of every value in `values`.
+///
+/// This is the number of steps after which several independent cycles line up again. An empty
+/// array returns `1`.
+///
+/// ```swift
+/// lowestCommonMultiple([3, 5, 7])   // 105
+/// ```
 public func lowestCommonMultiple(_ values: [Int]) -> Int {
-    var lowest = 0
-    var sorted = values.sorted()
-    let highest = sorted.removeLast()
-    
-    for item in sorted {
-        lowest = max(lowest, lowestCommonMultiple(highest, item))
-    }
-    
-    return lowest
+    values.reduce(1) { lowestCommonMultiple($0, $1) }
 }
 
+/// The greatest common divisor of two numbers, using Euclid's algorithm.
+///
+/// The result is never negative, and `greatestCommonDivisor(0, n)` is `abs(n)`.
+///
+/// ```swift
+/// greatestCommonDivisor(12, 18)   // 6
+/// ```
 public func greatestCommonDivisor(_ x: Int, _ y: Int) -> Int {
-    var a = 0
-    var b = max(x, y)
-    var r = min(x, y)
-    
-    while r != 0 {
-        a = b
-        b = r
-        r = a % b
+    var a = x
+    var b = y
+
+    while b != 0 {
+        (a, b) = (b, a % b)
     }
-    
-    return b
+
+    return abs(a)
 }
