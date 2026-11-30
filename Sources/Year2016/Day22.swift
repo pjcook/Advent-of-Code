@@ -25,76 +25,45 @@ public struct Day22 {
         return count
     }
     
+    /// Breadth-first search over the positions of the empty node and the goal data only.
+    /// Every other node's contents are treated as fixed: data can move into the empty node
+    /// from a neighbour only if it fits, which makes oversized nodes act as walls.
     public func part2(_ input: [String]) -> Int {
         let nodes = input[2...].map(Node.init)
-        let (_, xp) = nodes.map({ $0.point }).extremes()
-        let dataPosition = Point(xp.x, 0)
-        let hash = generateGridHash(for: nodes, dataPosition: dataPosition)
-        var seen = [hash: 0]
-        return solve(nodes: nodes, depth: 0, dataPosition: dataPosition, seen: &seen)
-    }
-    
-    struct Move: Hashable {
-        let nodes: NodeList
-        let depth: Int
-        let dataPosition: Point
-    }
-    
-    func solve(nodes: NodeList, depth: Int, dataPosition: Point, seen: inout [String: Int]) -> Int {
-        var minPath = Int.max
-        let queue = PriorityQueue<Move>()
-        queue.enqueue(Move(nodes: nodes, depth: depth, dataPosition: dataPosition), priority: 0)
-        
-        while !queue.isEmpty {
-            let move = queue.dequeue()!
-            guard move.depth < minPath else { continue }
+        guard let empty = nodes.first(where: { $0.used == 0 }) else { return 0 }
+        let (_, maxPoint) = nodes.map({ $0.point }).extremes()
+        let nodesByPoint = Dictionary(uniqueKeysWithValues: nodes.map { ($0.point, $0) })
 
-            for (from, to) in viableMoves(nodes: move.nodes) {
-                var next = move.nodes
-                let fromIndex = next.firstIndex(where: { $0.point == from })!
-                let toIndex = next.firstIndex(where: { $0.point == to })!
-                let n1 = next[fromIndex]
-                let n2 = next[toIndex]
-                next[toIndex] = n2.addData(amount: n1.used)
-                next[fromIndex] = n1.clearData()
-                var dp = move.dataPosition
-                if dp == n1.point {
-                    dp = n2.point
-                }
-                let hash = generateGridHash(for: next, dataPosition: dp)
-                if seen[hash] == nil || seen[hash]! > move.depth + 1 {
-                    seen[hash] = move.depth + 1
-                    if move.dataPosition == n1.point, n2.point == .zero {
-                        minPath = min(minPath, move.depth + 1)
-                        return minPath
+        struct State: Hashable {
+            let empty: Point
+            let data: Point
+        }
+
+        let start = State(empty: empty.point, data: Point(maxPoint.x, 0))
+        var seen: Set<State> = [start]
+        var frontier = [start]
+        var steps = 0
+
+        while !frontier.isEmpty {
+            var next = [State]()
+            for state in frontier {
+                if state.data == .zero { return steps }
+                guard let emptyNode = nodesByPoint[state.empty] else { continue }
+                for neighbor in state.empty.cardinalNeighbors() {
+                    guard let node = nodesByPoint[neighbor], node.used <= emptyNode.size else { continue }
+                    let data = neighbor == state.data ? state.empty : state.data
+                    let new = State(empty: neighbor, data: data)
+                    if seen.insert(new).inserted {
+                        next.append(new)
                     }
-                    let emptyNodePosition = next.first { $0.used == 0 }.map { $0.point } ?? .zero
-                    queue.enqueue(Move(nodes: next, depth: move.depth + 1, dataPosition: dp), priority: emptyNodePosition.manhattanDistance(to: dp) + dp.manhattanDistance(to: .zero) + move.depth)
                 }
             }
+            frontier = next
+            steps += 1
         }
-        
-        return minPath
+        return -1
     }
-    
-    func viableMoves(nodes: NodeList) -> [(Point, Point)] {
-        var results = [(Point, Point)]()
-        
-        for n1 in nodes where n1.used > 0 {
-            for n2 in nodes {
-                if n2.point != n1.point && n2.available >= n1.used && n1.point.isCardinalNeighbor(of: n2.point) {
-                    results.append((n1.point, n2.point))
-                }
-            }
-        }
 
-        return results
-    }
-    
-    func generateGridHash(for nodes: NodeList, dataPosition: Point) -> String {
-        nodes.filter({ $0.used == 0 || $0.point == dataPosition }).sorted(by: { $0.point < $1.point }).map({ $0.hash }).joined()
-    }
-    
     struct Node: Hashable {
         let point: Point
         let size: Int
