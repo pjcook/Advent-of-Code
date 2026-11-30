@@ -60,6 +60,10 @@ let package = Package(
         .library(
             name: "Year2025",
             targets: ["Year2025"]),
+
+            .library(
+                name: "Year2026",
+                targets: ["Year2026"]),
     ],
     dependencies: [
         // Dependencies declare other packages that this package depends on.
@@ -245,6 +249,23 @@ let package = Package(
                 "InputReader",
                 "StandardLibraries",
                 "Year2025"
+            ],
+            resources: [
+                .process("Resources"),
+            ]),
+
+        .target(
+            name: "Year2026",
+            dependencies: [
+                .product(name: "Algorithms", package: "swift-algorithms"),
+                "StandardLibraries"
+            ]),
+        .testTarget(
+            name: "Year2026Tests",
+            dependencies: [
+                "InputReader",
+                "StandardLibraries",
+                "Year2026"
             ],
             resources: [
                 .process("Resources"),
