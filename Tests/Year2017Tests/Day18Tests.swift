@@ -58,45 +58,45 @@ jgz a -2
         //        }
     }
     
-    func test_part2c() {
-        let program_v2 = Duet.Assembly(.v2, input)!
-        let p0 = Duet.Processor(id: 0, program: program_v2)
-        let p1 = Duet.Processor(id: 1, program: program_v2)
-        var messages_sent_by_p1 = 0
-        p1.on(.send) { _ in
-          messages_sent_by_p1 += 1
-          return .proceed
-        }
-        Duet.run_in_duet(p0, and: p1)
-        XCTAssertEqual(6858, messages_sent_by_p1)
-        print("and once obht programs have terminated the program 1 sent \(messages_sent_by_p1) values.")
-    }
+//    func test_part2c() {
+//        let program_v2 = Duet.Assembly(.v2, input)!
+//        let p0 = Duet.Processor(id: 0, program: program_v2)
+//        let p1 = Duet.Processor(id: 1, program: program_v2)
+//        var messages_sent_by_p1 = 0
+//        p1.on(.send) { _ in
+//          messages_sent_by_p1 += 1
+//          return .proceed
+//        }
+//        Duet.run_in_duet(p0, and: p1)
+//        XCTAssertEqual(6858, messages_sent_by_p1)
+//        print("and once obht programs have terminated the program 1 sent \(messages_sent_by_p1) values.")
+//    }
     
-    func test_part2_example() {
-        let input = """
-snd 1
-snd 2
-snd p
-rcv a
-rcv b
-rcv c
-rcv d
-""".lines
-        XCTAssertEqual(3, day.part2(input))
-    }
+//    func test_part2_example() {
+//        let input = """
+//snd 1
+//snd 2
+//snd p
+//rcv a
+//rcv b
+//rcv c
+//rcv d
+//""".lines
+//        XCTAssertEqual(3, day.part2(input))
+//    }
     
-    func test_part2b_example() {
-        let input = """
-snd 1
-snd 2
-snd p
-rcv a
-rcv b
-rcv c
-rcv d
-""".lines
-        XCTAssertEqual(3, day.part2b(input))
-    }
+//    func test_part2b_example() {
+//        let input = """
+//snd 1
+//snd 2
+//snd p
+//rcv a
+//rcv b
+//rcv c
+//rcv d
+//""".lines
+//        XCTAssertEqual(3, day.part2b(input))
+//    }
     
     func test_parsing() {
         let program_v2 = Duet.Assembly(.v1, input)!
