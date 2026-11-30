@@ -24,19 +24,15 @@ public struct Day23 {
             let point = queue.removeFirst()
             guard !visited.contains(point) else { continue }
             visited.insert(point)
-            for next in point.cardinalNeighbors(max: grid.bottomRight) where grid[next] != "#" {
-                let (p, d) = findNextTarget(start: [point, next], grid: grid)
+            for next in point.cardinalNeighbors(max: grid.bottomRight) where grid[next] != "#" && canMove(from: point, to: next, grid: grid, slippery: !part2) {
+                guard let (p, d) = findNextTarget(start: [point, next], grid: grid, slippery: !part2) else { continue }
+                // Keep every edge (part 1 edges are one-way, so an already visited target is still a valid route)
+                nodes[point, default: [:]][p] = d
+                if part2 {
+                    nodes[p, default: [:]][point] = d
+                }
                 if !visited.contains(p) {
-                    var options = nodes[point, default: [Point: Int]()]
-                    options[p] = d
-                    nodes[point] = options
                     queue.append(p)
-                    
-                    if part2 {
-                        var options2 = nodes[p, default: [Point: Int]()]
-                        options2[point] = d
-                        nodes[p] = options2
-                    }
                 }
             }
         }
@@ -72,14 +68,27 @@ public struct Day23 {
         return longest(from: startIndex, visited: 1 << UInt64(startIndex)) ?? 0
     }
     
-    func findNextTarget(start: [Point], grid: Grid<String>) -> (Point, Int) {
+    /// When slippery, a slope tile can only be left in the direction it points
+    func canMove(from: Point, to: Point, grid: Grid<String>, slippery: Bool) -> Bool {
+        guard slippery else { return true }
+        switch grid[from] {
+        case ">": return to == Point(from.x + 1, from.y)
+        case "<": return to == Point(from.x - 1, from.y)
+        case "v": return to == Point(from.x, from.y + 1)
+        case "^": return to == Point(from.x, from.y - 1)
+        default: return true
+        }
+    }
+    
+    /// Follows a corridor to the next junction (or the end). Returns nil when the corridor is a dead end.
+    func findNextTarget(start: [Point], grid: Grid<String>, slippery: Bool) -> (Point, Int)? {
         var history = start
         var prev = start[0]
         var next = start[1]
 
         while true {
             let neighbors = next.cardinalNeighbors(max: grid.bottomRight).filter {
-                $0 != prev && grid[$0] != "#"
+                $0 != prev && grid[$0] != "#" && canMove(from: next, to: $0, grid: grid, slippery: slippery)
             }
             
             if neighbors.count == 1 {
@@ -87,6 +96,8 @@ public struct Day23 {
                 next = neighbors.first!
                 history.append(next)
             } else {
+                // No way forward and not at the exit means a slope blocked the route
+                if neighbors.isEmpty && next.y != grid.rows - 1 { return nil }
                 break
             }
         }
