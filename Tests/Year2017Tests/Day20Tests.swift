@@ -7,7 +7,7 @@ class Day20Tests: XCTestCase {
     let input = Input("Day20.input", Bundle.module).lines
     let day = Day20()
 
-    func test_part20() {
+    func test_part1() {
 //        measure {
         XCTAssertEqual(157, day.part1(input))
 //        }
