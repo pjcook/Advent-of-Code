@@ -7,12 +7,30 @@ public struct Day1 {
     public init() {}
 
     /// Part 1: not yet solved.
-    public func part1(_ input: [String]) -> Int {
-        0
+    public func part1(_ input: [Int]) -> Int {
+        var results = [Int:Int]()
+
+        for i in input {
+            results[i] = results[i, default: 0] + 1
+        }
+
+        return results
+            .sorted { $0.value > $1.value }
+            .prefix(3)
+            .reduce(1) { $0 * $1.key }
     }
 
     /// Part 2: not yet solved.
-    public func part2(_ input: [String]) -> Int {
-        0
+    public func part2(_ input: [Int]) -> Int {
+        var results = [Int:Int]()
+
+        for i in input {
+            results[i] = results[i, default: 0] + 1
+        }
+
+        return results
+            .sorted { $0.value < $1.value }
+            .prefix(3)
+            .reduce(1) { $0 * $1.key }
     }
 }
