@@ -41,8 +41,11 @@ final class IntcodeRunner: ComputerDelegate {
         computer.delegate = self
         computer.loadProgram(program)
 
-        while !finished {
-            computer.tick()
+        // The computer only holds its delegate weakly, so make sure this runner outlives the loop.
+        withExtendedLifetime(self) {
+            while !finished {
+                computer.tick()
+            }
         }
 
         return outputs
