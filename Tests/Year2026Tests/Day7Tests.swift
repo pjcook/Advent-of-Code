@@ -16,7 +16,7 @@ class Day7Tests: XCTestCase {
 
     func test_part2() {
         //        measure {
-        XCTAssertEqual(.zero, day.part2(input))
+        XCTAssertEqual(Point(10643,13223), day.part2(input))
         //        }
     }
 }
