@@ -13,6 +13,11 @@ public struct Day7 {
         return solve(from: shovel, with: parse(input))
     }
 
+    public func part1b(_ input: [String]) -> Point {
+        let map = Map(instructions: parse(input))
+        return map.solve(for: "SHOVEL")
+    }
+
     /// Part 2: not yet solved.
     public func part2(_ input: [String]) -> Point {
         let map = Map(instructions: parse(input))
@@ -22,8 +27,6 @@ public struct Day7 {
 
 extension Day7 {
     func solve(from: Instruction, with instructions: [String: [Instruction]]) -> Point {
-        let options = instructions[ from.id]!
-        let instruction = options.first!
         switch from.command {
             case let .at(point):
                 return point
@@ -40,135 +43,115 @@ extension Day7 {
 
 extension Day7 {
     final class Map {
-        private var instructions:[Instruction] = []
-        private var cache = [String: Instruction]()
+        private let instructions: [Instruction]
 
         init(instructions: [String : [Instruction]]) {
+            var flattened = [Instruction]()
             for options in instructions.values {
                 for option in options {
-                    self.instructions.append(option)
+                    flattened.append(option)
                 }
             }
+            self.instructions = flattened
         }
 
         func solve(for id: String) -> Point {
-            find(with: id).map {
-                print($0)
+            var solverX = EquationSolver()
+            var solverY = EquationSolver()
+
+            for instruction in instructions {
+                let (ex, ey) = equations(for: instruction)
+                solverX.add(ex)
+                solverY.add(ey)
             }
-            return .zero
+
+            guard let x = solverX.value(of: id), let y = solverY.value(of: id) else {
+                fatalError("Could not resolve \(id)")
+            }
+
+            return Point(x,y)
         }
 
-        func find(with id: String) -> [Instruction] {
-            instructions.filter { $0.id == id || $0.matches(id: id) }
-        }
-
-        func solve1(for id: String) -> Point {
-            reduceInstructions()
-
-            guard let x = cache[id] else {
-                fatalError()
-            }
-
-            guard let point = x.point else {
-                fatalError()
-            }
-
-            return point
-        }
-
-        fileprivate func remove(_ instruction: Day7.Instruction) {
-            if let index = instructions.firstIndex(where: { instruction == $0 }) {
-                instructions.remove(at: index)
-            }
-        }
-        
-        func fetchAndRemoveSolvedInstructions() -> [Instruction] {
-            let toProcess = instructions.filter {
-                $0.point != nil
-            }
-
-            for instruction in toProcess {
-                remove(instruction)
-                cache[instruction.id] = instruction
-            }
-
-            return toProcess
-        }
-
-        func reduceInstructions() {
-            var toProcess = fetchAndRemoveSolvedInstructions()
-
-            while !toProcess.isEmpty {
-                let instruction = toProcess.removeFirst()
-                let matches = instructions.filter {
-                    $0.matches(id: instruction.id)
-                }
-
-                for match in matches {
-                    if replacePoints(for: match, with: instruction) {
-                        cache[match.id] = match
-                        remove(match)
-                    }
-                }
-
-                for match in instructions.filter({ cache.keys.contains($0.id) }) {
-                    switch match.command {
-                        case .at(_):
-                            continue
-                        case let .from(point, a):
-                            guard let instruction = cache[match.id] else { continue }
-                            if !cache.keys.contains(a), let matchPoint = instruction.point {
-                                cache[a] = Instruction(id: a, command: .at(matchPoint - point))
-                                remove(match)
-                            }
-                        case let .between(a, b):
-                            guard let instruction = cache[match.id] else { continue }
-                            let instructionA = cache[a]
-                            let instructionB = cache[b]
-                            if instructionA != nil, instructionB != nil {
-                                remove(match)
-                            } else if let instructionA, instructionB == nil, let pointA = instructionA.point, let point = instruction.point {
-                                let diff = point - pointA
-                                cache[b] = Instruction(id: b, command: .at(point + diff))
-                                remove(match)
-                            } else if let instructionB, instructionA == nil, let pointB = instructionB.point, let point = instruction.point {
-                                let diff = point - pointB
-                                cache[b] = Instruction(id: a, command: .at(point + diff))
-                                remove(match)
-                            }
-                    }
-                }
-
-                if toProcess.isEmpty {
-                    toProcess = fetchAndRemoveSolvedInstructions()
-                }
-            }
-        }
-
-        func replacePoints(for instruction: Instruction, with: Instruction) -> Bool {
+        func equations(for instruction: Instruction) -> (x: Equation, y: Equation) {
             switch instruction.command {
-                case .at(_):
-                    return true
-                case let .from(point, label):
-                    if label == with.id, let withPoint = with.point {
-                        let position = point + withPoint
-                        instruction.command = .at(position)
-                        return true
-                    }
+                case let .at(point):
+                    (
+                        Equation(coefficients: [instruction.id: 1], total: point.x),
+                        Equation(coefficients: [instruction.id: 1], total: point.y),
+                        )
+                case let .from(point, a):
+                    (
+                        Equation(coefficients: [instruction.id: 1, a: -1], total: point.x),
+                        Equation(coefficients: [instruction.id: 1, a: -1], total: point.y),
+                    )
                 case let .between(a, b):
-                    if a == with.id, let instructionB = cache[b], let point1 = with.point, let point2 = instructionB.point {
-                        let diff = point1 + point2
-                        let position = point1 + Point(diff.x / 2, diff.y / 2)
-                        instruction.command = .at(position)
-                        return true
-                    } else if b == with.id, let instructionA = cache[a], let point1 = with.point, let point2 = instructionA.point {
-                        let diff = point1 + point2
-                        let position = point1 + Point(diff.x / 2, diff.y / 2)
-                        instruction.command = .at(position)
-                        return true
-                    }
+                    (
+                        Equation(coefficients: [instruction.id: 2, a: -1, b: -1], total: 0),
+                        Equation(coefficients: [instruction.id: 2, a: -1, b: -1], total: 0),
+                    )
             }
-            return false
+        }
+    }
+
+    struct EquationSolver {
+        private var pivots: [String: Equation] = [:]
+
+        mutating func add(_ equation: Equation) {
+            var reduced = reduce(equation)
+            reduced.normalise()
+            guard let variable = reduced.coefficients.keys.min() else {
+                // nothing left: the equation told us nothing new (total should be 0)
+                return
+            }
+            pivots[variable] = reduced
+        }
+
+        /// Combines two equations so that `variable` cancels out.
+        func eliminate(_ variable: String, from equation: Equation, using pivot: Equation) -> Equation {
+            let a = equation.coefficients[variable, default: 0]
+            let b = pivot.coefficients[variable, default: 0]
+            var result = Equation(coefficients: [:], total: equation.total * b - pivot.total * a)
+            for (k, v) in equation.coefficients {
+                result.coefficients[k, default: 0] += v * b
+            }
+            for (k, v) in pivot.coefficients {
+                result.coefficients[k, default: 0] -= v * a
+            }
+            result.normalise()
+            return result
+        }
+
+        private func reduce(_ equation: Equation, excluding skip: String? = nil) -> Equation {
+            var result = equation
+            while let variable = result.coefficients.keys.first(where: { $0 != skip && pivots[$0] != nil }) {
+                result = eliminate(variable, from: result, using: pivots[variable]!)
+            }
+            return result
+        }
+
+        func value(of id: String) -> Int? {
+            guard let pivot = pivots[id] else { return nil }
+            let reduced = reduce(pivot, excluding: id)
+            guard reduced.coefficients.count == 1,
+                  let coefficient = reduced.coefficients[id],
+                  reduced.total % coefficient == 0 else { return nil }
+            return reduced.total / coefficient
+        }
+    }
+
+    struct Equation {
+        var coefficients: [String: Int]
+        var total: Int
+
+        mutating func normalise() {
+            coefficients = coefficients.filter { $0.value != 0 }
+            let divisor = coefficients.values.reduce(abs(total)) {
+                greatestCommonDivisor($0, $1)
+            }
+            if divisor > 1 {
+                for key in coefficients.keys { coefficients[key]? /= divisor }
+                total /= divisor
+            }
         }
     }
 
@@ -178,7 +161,7 @@ extension Day7 {
         case between(String, String)
     }
 
-    final class Instruction: Equatable, CustomStringConvertible{
+    final class Instruction: Equatable {
         static func == (lhs: borrowing Day7.Instruction, rhs: borrowing Day7.Instruction) -> Bool {
             lhs.id == rhs.id && lhs.command == rhs.command
         }
@@ -209,34 +192,6 @@ extension Day7 {
                         Int(String($0))!
                     }
                     self.command = .from(Point(parts2.first!, parts2.last!), parts.last!)
-            }
-        }
-
-        var description: String {
-            "\(id):\(command)"
-        }
-
-        var point: Point? {
-            switch command {
-                case let .at(point):
-                    return point
-                default:
-                    return nil
-            }
-        }
-
-        func matches(id: String) -> Bool {
-            if self.id == id {
-                return true
-            }
-
-            switch command {
-                case .at(_):
-                    return true
-                case let .from(_, a):
-                    return a == id
-                case let .between(a, b):
-                    return [a,b].contains(id)
             }
         }
     }
