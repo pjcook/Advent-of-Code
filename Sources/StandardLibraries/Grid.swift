@@ -79,7 +79,13 @@ public struct Grid<T: Hashable>: Hashable {
             self[point.x, point.y] = newValue
         }
     }
-    
+
+    /// Return the item for the given point after checking that the given point is valid for the current grid
+    public func item(for point: Point) -> T? {
+        guard point.isValid(max: bottomRight) else { return nil }
+        return items[index(for: point)]
+    }
+
     /// The position of the cell at `index` in ``items``.
     ///
     /// ```swift
