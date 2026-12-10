@@ -15,7 +15,7 @@ class Day9Tests: XCTestCase {
 
     func test_part2() {
         //        measure {
-        XCTAssertEqual(0, day.part2(input))
+        XCTAssertEqual(8736555205, day.part2(input))
         //        }
     }
 }
@@ -56,5 +56,41 @@ extension Day9Tests {
             ..........
             """.lines
         XCTAssertEqual(1853455, day.part1(input))
+    }
+
+    func test_part2_example1() {
+        let input = """
+            F-7#F7
+            L.....
+            F..JF.
+            L..7..
+            F.....
+            L-J#LJ
+            """.lines
+        XCTAssertEqual(662985, day.part2(input))
+        /*
+         F-7#F7
+         L7|FJ|
+         FJLJFJ
+         L7F7L7
+         FJ|L7|
+         L-J#LJ
+         */
+    }
+
+    func test_part2_example2() {
+        let input = """
+            ..........
+            .|.F..|...
+            ..|....-..
+            ...L.F-..J
+            L...#...-.
+            .....-...|
+            ..7#L..|..
+            |.........
+            ..||..-.-.
+            ..........
+            """.lines
+        XCTAssertEqual(2663193, day.part2(input))
     }
 }

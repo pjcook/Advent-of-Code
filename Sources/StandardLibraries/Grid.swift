@@ -100,7 +100,13 @@ public struct Grid<T: Hashable>: Hashable {
     public func index(for point: Point) -> Int {
         point.x + point.y * columns
     }
-        
+
+    /// First position holding `value`, in reading order (left to right, top to bottom).
+    public func firstPoint(for value: T) -> Point? {
+        guard let index = items.firstIndex(of: value) else { return nil }
+        return point(for: index)
+    }
+
     /// Every position holding `value`, in reading order (left to right, top to bottom).
     public func points(for value: T) -> [Point] {
         var points = [Point]()

@@ -8,26 +8,17 @@ public struct Day9 {
 
     /// Part 1: not yet solved.
     public func part1(_ input: [String]) -> Int {
-        var grid = Circuitboard(input)
-        var previousGrid = grid
-
-        mainLoop: while true {
-            for y in (0..<grid.rows) {
-                for x in (0..<grid.columns) {
-                    solve(at: Point(x,y), in: &grid)
-                }
-            }
-            if grid == previousGrid {
-                break mainLoop
-            }
-            previousGrid = grid
-        }
-        return calculateCost(grid: grid)
+        calculateCost(grid: partiallySolveGrid(for: input))
     }
 
     /// Part 2: not yet solved.
     public func part2(_ input: [String]) -> Int {
-        0
+        var solver = LoopSolver(Circuitboard(input))
+        guard let result = solver.solve() else {
+            return -1
+        }
+
+        return calculateCost(grid: result)
     }
     public func calculateCost(_ input: [String]) -> Int {
         let grid = Circuitboard(input)
@@ -35,23 +26,33 @@ public struct Day9 {
     }
 
     func calculateCost(grid: Circuitboard) -> Int {
-        var total = 0
-
-        for y in (0..<grid.rows) {
-            for x in (0..<grid.columns) {
-                let point = Point(x,y)
-                let tile = grid[point]
-                let c = cost(for: tile, at: point)
-                total += c
-            }
+        grid.items.enumerated().reduce(0) {
+            $0 + cost(for: $1.element, at: grid.point(for: $1.offset))
         }
-
-        return total
     }
 }
 
 extension Day9 {
-    func solve(at: Point, in grid: inout Circuitboard) {
+    func partiallySolveGrid(for input: [String]) -> Circuitboard {
+        var grid = Circuitboard(input)
+        var previousGrid = grid
+
+        mainLoop: while true {
+            for y in (0..<grid.rows) {
+                for x in (0..<grid.columns) {
+                    solvePartially(at: Point(x,y), in: &grid)
+                }
+            }
+            if grid == previousGrid {
+                break mainLoop
+            }
+            previousGrid = grid
+        }
+
+        return grid
+    }
+
+    func solvePartially(at: Point, in grid: inout Circuitboard) {
         let tile = grid[at]
         guard tile == .damage else { return }
 
@@ -208,10 +209,6 @@ extension Day9 {
         var description: String {
             self.rawValue
         }
-    }
-
-    func isSolved(grid: Circuitboard) -> Bool {
-        grid.items.first { $0 == .damage } == nil
     }
 
     func multiplicationFactor(position: Point) -> Int {
