@@ -5,7 +5,7 @@
 /// way to list the states reachable in one step and these functions do the rest. Because every move
 /// costs the same, the first time a state is seen is guaranteed to be by the shortest route.
 ///
-/// For moves with different costs use ``PriorityQueue`` (Dijkstra) instead.
+/// For moves with different costs use ``AStarSearch`` (Dijkstra, or A* with a heuristic) instead.
 public enum BreadthFirstSearch {
 
     /// The fewest steps needed to reach a state that satisfies `isGoal`.
