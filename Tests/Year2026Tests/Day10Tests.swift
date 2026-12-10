@@ -15,7 +15,7 @@ class Day10Tests: XCTestCase {
 
     func test_part2() {
         //        measure {
-        XCTAssertEqual(0, day.part2(input))
+        XCTAssertEqual(951962700, day.part2(input))
         //        }
     }
 }

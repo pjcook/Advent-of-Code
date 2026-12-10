@@ -49,100 +49,95 @@ extension Day10 {
     func solve2(_ grid: Grid<String>) -> Int {
         let robots = grid.points(for: robot)
         let shelters = grid.points(for: shelter)
-        let paths = findPaths(from: robots, to: shelters, in: grid)
-        let starts = paths.map { $0.first! }
-        let ends = paths.map { $0.last! }
 
-        print("Starting grid")
-        let results = dijkstraPath(starts: starts, ends: ends, bottomRight: grid.bottomRight) { _ in
-            1
-        } canEnter: { point in
-            grid[point] != crystal
+        return broadcastSteps(starts: robots, ends: shelters, grid: grid)
+    }
+    typealias State = SIMD16<UInt16>
+    func broadcastSteps(starts: [Point], ends: [Point], grid: Grid<String>) -> Int {
+        let width = grid.bottomRight.x
+        let height = grid.bottomRight.y
+        let count = starts.count
+        precondition(count <= State.scalarCount, "More robots than SIMD lanes")
+
+        // Walkable table, built once (step 2)
+        var walkable = [Bool](repeating: false, count: width * height)
+        for y in 0..<height {
+            for x in 0..<width {
+                walkable[y * width + x] = grid[Point(x, y)] != crystal
+            }
+        }
+        let offsets = [-1, 1, -width, width]   // left, right, up, down
+
+        // Pack each robot's cell index into one lane (step 3)
+        func pack(_ points: [Point]) -> State {
+            var state = State()
+            for (i, point) in points.enumerated() {
+                state[i] = UInt16(point.y * width + point.x)
+            }
+            return state
+        }
+        let start = pack(starts)
+        let goal = pack(ends)
+
+        // One distance map per robot, measured to that robot's own shelter
+        let maps = ends.map {
+            distances(to: $0.y * width + $0.x, walkable: walkable, offsets: offsets)
         }
 
-        print("Finished grid", results.count - 1)
+        // Lower bound on the moves left: the furthest-away robot must still get home.
+        // Consistent because one move changes any robot's distance by at most 1.
+        func heuristic(_ state: State) -> Int {
+            var worst = 0
+            for i in 0..<count {
+                worst = max(worst, maps[i][Int(state[i])])
+            }
+            return worst
+        }
 
-//        instructions(for: paths)
+        let queue = PriorityQueue<State>()
+        var bestCost = [start: 0]
+        queue.enqueue(start, priority: heuristic(start))
 
-        return results.count - 1
+        while let current = queue.dequeue() {
+            let cost = bestCost[current] ?? 0
+            if current == goal { return cost }
+
+            for offset in offsets {
+                var moved = current
+                for i in 0..<count {
+                    let target = Int(current[i]) + offset
+                    if walkable[target] { moved[i] = UInt16(target) }
+                }
+
+                let newCost = cost + 1
+                if newCost < bestCost[moved, default: .max] {
+                    bestCost[moved] = newCost
+                    queue.enqueue(moved, priority: newCost + heuristic(moved))
+                }
+            }
+        }
+        return -1
     }
 
-    func instructions(for paths: [[Point]]) {
-        for path in paths {
-            var instructions = ""
-            for i in 1..<path.count {
-                let direction = path[i].direction(from: path[i-1])
-                instructions += direction.description
-            }
-            print(instructions)
-        }
-        print("Total", paths.reduce(0, { $0 + $1.count }))
-    }
-
-    func findPaths(from robots: [Point], to shelters: [Point], in grid: Grid<String>) -> [[Point]] {
-        var paths = [[Point]]()
-
-        mainLoop: for robot in robots {
-            for shelter in shelters {
-                let path = grid.dijkstraPath(start: robot, end: shelter) { point in
-                    1
-                } canEnter: { point in
-                    grid[point] != crystal
-                }
-
-                if path.0 != [shelter] {
-                    paths.append(path.0)
-                    continue mainLoop
+    /// BFS outwards from `goal`, giving every reachable cell's walking distance to it.
+    /// Unreachable cells stay `Int.max`.
+    func distances(to goal: Int, walkable: [Bool], offsets: [Int]) -> [Int] {
+        var distance = [Int](repeating: .max, count: walkable.count)
+        distance[goal] = 0
+        var queue = [goal]
+        var head = 0
+        while head < queue.count {
+            let cell = queue[head]
+            head += 1
+            for offset in offsets {
+                let neighbour = cell + offset
+                if walkable[neighbour], distance[neighbour] == .max {
+                    distance[neighbour] = distance[cell] + 1
+                    queue.append(neighbour)
                 }
             }
         }
-
-        return paths
-    }
-
-    func dijkstraPath(starts: [Point], ends: [Point], bottomRight: Point, calculateScore: (Point) -> Int, canEnter: (Point) -> Bool) -> [[Point]] {
-        let queue = PriorityQueue<[Point]>()
-        queue.enqueue(starts, priority: 0)
-        var cameFrom = [[Point]:[Point]]()
-        var costSoFar = [[Point]: Int]()
-        costSoFar[starts] = 0
-
-        // calculate shortest path
-        while !queue.isEmpty {
-            // Using a priority queue means we always pick the next cheapest value
-            let current = queue.dequeue()!
-            if current == ends {
-                break   // exit early
-            }
-
-            for direction in Direction.allCases {
-                var newPositions = [Point]()
-                for point in current {
-                    let next = point.moved(direction)
-                    if canEnter(next) {
-                        newPositions.append(next)
-                    } else {
-                        newPositions.append(point)
-                    }
-                }
-                guard newPositions != current else { continue }
-                let newCost = costSoFar[current, default: 0] + 1
-                if newCost < costSoFar[newPositions, default: Int.max] {
-                    costSoFar[newPositions] = newCost
-                    queue.enqueue(newPositions, priority: newCost)
-                    cameFrom[newPositions] = current
-                }
-            }
-        }
-
-        var path = [[Point]]()
-        var current: [Point]? = ends
-        while current != nil {
-            path.append(current!)
-            current = cameFrom[current!]
-        }
-
-        return path
+        return distance
     }
 }
 
