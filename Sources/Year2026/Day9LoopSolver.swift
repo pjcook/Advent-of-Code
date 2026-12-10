@@ -28,10 +28,13 @@ extension Day9 {
             mask(of: \.isOpenUp), mask(of: \.isOpenDown), mask(of: \.isOpenLeft), mask(of: \.isOpenRight)
         ]
 
+        /// The set of tiles for which `isOpen` is true, as a bit mask.
         private static func mask(of isOpen: (Tile) -> Bool) -> UInt8 {
             tiles.enumerated().reduce(0) { isOpen($1.element) ? $0 | (1 << UInt8($1.offset)) : $0 }
         }
 
+        /// The tiles a cell could be when the puzzle gives it as `tile`: any trace if it is damaged,
+        /// otherwise just that tile.
         private static func domain(for tile: Tile) -> UInt8 {
             guard tile != .damage else { return allTraces }
             return tiles.firstIndex(of: tile).map { 1 << UInt8($0) } ?? 0
@@ -39,16 +42,22 @@ extension Day9 {
 
         /// One change made to the solver's state, so that it can be undone.
         private enum Change {
+            /// A cell's options were narrowed from `old`.
             case domain(cell: Int, old: UInt8)
+            /// A cell's confirmed connections were changed from `old`.
             case confirmed(cell: Int, old: UInt8)
+            /// The loop with root `child` was attached under the loop with root `parent`.
             case join(child: Int, parent: Int)
         }
 
         /// A cell that is being guessed, and the guesses still to try for it.
         private struct Decision {
+            /// The length of the trail before the first guess, so the guesses can be undone.
             let trailMark: Int
             let cell: Int
+            /// The single-tile masks that the cell could be given.
             let options: [UInt8]
+            /// The index in `options` of the guess to try next.
             var nextOption = 0
         }
 
@@ -66,9 +75,12 @@ extension Day9 {
         private var parent: [Int]
         private var size: [Int]
 
+        /// Every change made so far, so that it can be undone when a guess fails.
         private var trail = [Change]()
+        /// Cells whose options have changed and whose neighbours still need re-checking.
         private var pending = [Int]()
 
+        /// Prepares to solve `grid`. Nothing is deduced until ``solve()`` is called.
         init(_ grid: Circuitboard) {
             let count = grid.items.count
             let rows = grid.rows
@@ -155,11 +167,13 @@ extension Day9.LoopSolver {
         return best
     }
 
+    /// Whether every trace on the board belongs to the same loop.
     private var isSingleLoop: Bool {
         guard let first = domains.firstIndex(where: { $0 != Self.obstructionBit }) else { return false }
         return size[root(of: first)] == traceCount
     }
 
+    /// The finished board. Every cell must have been reduced to a single tile.
     private func makeGrid() -> Day9.Circuitboard {
         Day9.Circuitboard(columns: columns, items: domains.map { Self.tiles[$0.trailingZeroBitCount] })
     }
@@ -251,11 +265,13 @@ extension Day9.LoopSolver {
         return true
     }
 
+    /// Sets the confirmed connections of a cell, recording the old value on the trail.
     private mutating func setConfirmed(_ value: UInt8, at cell: Int) {
         trail.append(.confirmed(cell: cell, old: confirmed[cell]))
         confirmed[cell] = value
     }
 
+    /// The representative cell of the loop that `cell` belongs to.
     private func root(of cell: Int) -> Int {
         var current = cell
         while parent[current] != current {
