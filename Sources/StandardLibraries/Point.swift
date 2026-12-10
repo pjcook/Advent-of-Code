@@ -557,7 +557,7 @@ public extension CompassDirection {
 /// Direction.up.rotateRight()     // .right
 /// Direction.up.opposite          // .down
 /// ```
-public enum Direction: Int, Hashable, CaseIterable {
+public enum Direction: Int, Hashable, CaseIterable, CustomStringConvertible {
     case left = 0
     case down = 1
     case right = 2
@@ -604,6 +604,16 @@ public enum Direction: Int, Hashable, CaseIterable {
                 .right
             case .right:
                 .left
+        }
+    }
+
+    // Description for help debugging code
+    public var description: String {
+        switch self {
+            case .up: "U"
+            case .down: "D"
+            case .left: "L"
+            case .right: "R"
         }
     }
 
