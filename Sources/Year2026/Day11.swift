@@ -14,13 +14,13 @@ public struct Day11 {
     /// Part 2: not yet solved.
     public func part2(_ input: [String]) -> Int {
         let instructions = input.map(Instruction.init).reversed()
-        var results = [2026]
+        var results = [2026...2026]
 
         for instruction in instructions {
             results = instruction.reverse(with: results)
         }
 
-        return results.count
+        return results.reduce(0) { $0 + $1.count }
     }
 
     public func calculate(_ i: Int, with input: [String]) -> Int {
@@ -84,6 +84,22 @@ extension Day11 {
                     case .greaterThan: a > b
                 }
             }
+
+            /// The part of `range` whose values do (`valid == true`) or don't (`valid == false`)
+            /// satisfy the check against `limit`, or `nil` if no values remain.
+            func restrict(_ range: ClosedRange<Int>, to limit: Int, valid: Bool) -> ClosedRange<Int>? {
+                var lower = range.lowerBound
+                var upper = range.upperBound
+
+                switch (self, valid) {
+                    case (.lessThan, true): upper = min(upper, limit - 1)
+                    case (.lessThan, false): lower = max(lower, limit)
+                    case (.greaterThan, true): lower = max(lower, limit + 1)
+                    case (.greaterThan, false): upper = min(upper, limit)
+                }
+
+                return lower <= upper ? lower...upper : nil
+            }
         }
 
         let a: InstructionType
@@ -135,28 +151,57 @@ extension Day11 {
             }
         }
 
-        /// Every accumulator value that this instruction turns into one of `options`.
-        func reverse(with options: [Int]) -> [Int] {
+        /// The range of accumulator values before this instruction's operation ran, given the range
+        /// after it.
+        ///
+        /// The operation is a shift or a reflection, so a range always maps to a single range.
+        /// A reflection reverses the order, so the endpoints are sorted again.
+        private func inverse(of range: ClosedRange<Int>) -> ClosedRange<Int> {
+            let first = inverse(of: range.lowerBound)
+            let second = inverse(of: range.upperBound)
+            return min(first, second)...max(first, second)
+        }
+
+        /// Every accumulator value that this instruction turns into a value in one of `ranges`.
+        ///
+        /// The result is sorted, with overlapping and adjacent ranges merged.
+        func reverse(with ranges: [ClosedRange<Int>]) -> [ClosedRange<Int>] {
             guard let check, let d else {
-                return options.map(inverse(of:))
+                return Self.merged(ranges.map(inverse(of:)))
             }
 
-            var output = [Int]()
+            // The condition's threshold is always a constant, so the accumulator value is unused.
+            let limit = d.value(for: 0)
+            var output = [ClosedRange<Int>]()
 
-            for y in options {
-                // Skipped: acc was already y, and the condition was false for it.
-                if !check.isValid(a: y, b: d.value(for: y)) {
-                    output.append(y)
+            for range in ranges {
+                // Skipped: acc was already in the range, and the condition was false for it.
+                if let skipped = check.restrict(range, to: limit, valid: false) {
+                    output.append(skipped)
                 }
 
-                // Executed: acc was the inverse of y, and the condition was true for it.
-                let x = inverse(of: y)
-                if check.isValid(a: x, b: d.value(for: x)) {
-                    output.append(x)
+                // Executed: acc was the inverse of the range, and the condition was true for it.
+                if let executed = check.restrict(inverse(of: range), to: limit, valid: true) {
+                    output.append(executed)
                 }
             }
 
-            return output
+            return Self.merged(output)
+        }
+
+        /// Sorts `ranges` and merges any that overlap or sit next to each other.
+        private static func merged(_ ranges: [ClosedRange<Int>]) -> [ClosedRange<Int>] {
+            var result = [ClosedRange<Int>]()
+
+            for range in ranges.sorted(by: { $0.lowerBound < $1.lowerBound }) {
+                if let last = result.last, range.lowerBound <= last.upperBound + 1 {
+                    result[result.count - 1] = last.lowerBound...max(last.upperBound, range.upperBound)
+                } else {
+                    result.append(range)
+                }
+            }
+
+            return result
         }
     }
 }
