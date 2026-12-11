@@ -1,52 +1,55 @@
 import StandardLibraries
 
-/// Day 11 of Advent of Code 2026.
+/// Day 11 of Advent of Code 2026: Sprawling Warehouse.
 ///
-/// Awaiting a solution: this is a placeholder template and both parts currently return `0`.
+/// The input is a program for a machine with a single register, the accumulator (`acc`). Each line
+/// is one instruction of the form `acc = acc + X` or `acc = X - acc`, optionally followed by
+/// `if acc < Y` or `if acc > Y`, in which case the instruction only runs when the condition holds.
+///
+/// - Part 1 runs the program forwards from `2026`.
+/// - Part 2 runs it backwards to count every starting value that finishes with `2026`.
 public struct Day11 {
     public init() {}
 
-    /// Part 1: not yet solved.
+    /// Part 1: the accumulator after running the program with a starting value of `2026`.
     public func part1(_ input: [String]) -> Int {
         calculate(2026, with: input)
     }
 
-    /// Part 2: not yet solved.
+    /// Part 2: how many starting values leave `2026` in the accumulator.
+    ///
+    /// Works backwards through the program, tracking every accumulator value that could lead to
+    /// `2026` as a list of ranges. Each conditional instruction can double the number of
+    /// candidates, so storing individual values would run out of memory; ranges stay compact
+    /// because the shifts and reflections that make up the program keep consecutive values together.
     public func part2(_ input: [String]) -> Int {
         let instructions = input.map(Instruction.init).reversed()
-        var results = [2026...2026]
+        var candidates = [2026...2026]
 
         for instruction in instructions {
-            results = instruction.reverse(with: results)
+            candidates = instruction.reverse(with: candidates)
         }
 
-        return results.reduce(0) { $0 + $1.count }
+        return candidates.reduce(0) { $0 + $1.count }
     }
 
-    public func calculate(_ i: Int, with input: [String]) -> Int {
-        input.map(Instruction.init).reduce(i) {
+    /// Runs the program from top to bottom with `acc` as the starting value.
+    public func calculate(_ acc: Int, with input: [String]) -> Int {
+        input.map(Instruction.init).reduce(acc) {
             $1.execute(acc: $0)
         }
-    }
-
-    public func calculateDebug(_ acc: Int, with input: [String]) -> Int {
-        var total = acc
-
-        for instruction in input.map(Instruction.init) {
-            total = instruction.execute(acc: total)
-            print(total)
-        }
-
-        return total
     }
 }
 
 extension Day11 {
+    /// One line of the program, such as `acc = 1538 - acc if acc > 1055`.
     struct Instruction {
-        enum InstructionType {
+        /// An operand of the arithmetic: either the accumulator itself or a constant.
+        enum Operand {
             case acc
             case integer(Int)
 
+            /// The operand's value when the accumulator holds `acc`.
             func value(for acc: Int) -> Int {
                 switch self {
                     case .acc: acc
@@ -65,15 +68,9 @@ extension Day11 {
                     case .subtract: a - b
                 }
             }
-
-            func reverseSum(a: Int, b: Int) -> Int {
-                switch self {
-                    case .add: a - b
-                    case .subtract: a + b
-                }
-            }
         }
 
+        /// The comparison in the optional `if acc < Y` / `if acc > Y` condition.
         enum Check: String {
             case lessThan = "<"
             case greaterThan = ">"
@@ -102,37 +99,80 @@ extension Day11 {
             }
         }
 
-        let a: InstructionType
+        /// The left operand of `acc = a <adder> b`.
+        let a: Operand
         let adder: Adder
-        let b: InstructionType
+        /// The right operand of `acc = a <adder> b`.
+        let b: Operand
+        /// The comparison of the `if` condition, or `nil` if the instruction is unconditional.
         let check: Check?
-        let d: InstructionType?
+        /// The value the accumulator is compared against, or `nil` if the instruction is
+        /// unconditional.
+        let d: Operand?
 
+        /// Parses a line such as `acc = acc + 48 if acc < 460`.
+        ///
+        /// Split on spaces, the pieces are `acc`, `=`, `a`, `adder`, `b` and then, for a
+        /// conditional instruction, `if`, `acc`, `check`, `d`.
         init(_ input: String) {
-            // parts[2], parts[3], parts[4], parts[6], parts[7], parts[8]
             let parts = input.split(separator: " ")
-            self.a = parts[2] == "acc" ? .acc : .integer(Int(String(parts[2]))!)
-            self.b = parts[4] == "acc" ? .acc : .integer(Int(String(parts[4]))!)
+            self.a = Self.operand(parts[2])
             self.adder = Adder(rawValue: String(parts[3]))!
+            self.b = Self.operand(parts[4])
 
             if parts.count > 5 {
-                self.d = parts[8] == "acc" ? .acc : .integer(Int(String(parts[8]))!)
                 self.check = Check(rawValue: String(parts[7]))!
+                self.d = Self.operand(parts[8])
             } else {
-                self.d = nil
                 self.check = nil
+                self.d = nil
             }
         }
 
+        private static func operand(_ text: Substring) -> Operand {
+            text == "acc" ? .acc : .integer(Int(String(text))!)
+        }
+
+        // MARK: Running forwards
+
+        /// The accumulator after running this instruction when it currently holds `acc`.
         func execute(acc: Int) -> Int {
-            if let check, let d {
-                if check.isValid(a: acc, b: d.value(for: acc)) {
-                    return adder.sum(a: a.value(for: acc), b: b.value(for: acc))
-                }
+            if let check, let d, !check.isValid(a: acc, b: d.value(for: acc)) {
                 return acc
             }
 
             return adder.sum(a: a.value(for: acc), b: b.value(for: acc))
+        }
+
+        // MARK: Running backwards
+
+        /// Every accumulator value that this instruction turns into a value in one of `ranges`.
+        ///
+        /// A conditional instruction can arrive at a value in two ways, so each range is split:
+        /// - **Skipped:** the accumulator already held the value, and the condition was false.
+        /// - **Executed:** the accumulator held the value's inverse, and the condition was true.
+        ///
+        /// The result is sorted, with overlapping and adjacent ranges merged.
+        func reverse(with ranges: [ClosedRange<Int>]) -> [ClosedRange<Int>] {
+            guard let check, let d else {
+                return Self.merged(ranges.map(inverse(of:)))
+            }
+
+            // The condition's threshold is always a constant, so the accumulator value is unused.
+            let limit = d.value(for: 0)
+            var output = [ClosedRange<Int>]()
+
+            for range in ranges {
+                if let skipped = check.restrict(range, to: limit, valid: false) {
+                    output.append(skipped)
+                }
+
+                if let executed = check.restrict(inverse(of: range), to: limit, valid: true) {
+                    output.append(executed)
+                }
+            }
+
+            return Self.merged(output)
         }
 
         /// The accumulator value before this instruction's operation ran, given the value after it.
@@ -142,7 +182,10 @@ extension Day11 {
         /// - `X + acc` inverts to `y - X`, and `X - acc` to `X - y`.
         private func inverse(of y: Int) -> Int {
             if case .acc = a {
-                return adder.reverseSum(a: y, b: b.value(for: y))
+                switch adder {
+                    case .add: return y - b.value(for: y)
+                    case .subtract: return y + b.value(for: y)
+                }
             }
 
             switch adder {
@@ -160,33 +203,6 @@ extension Day11 {
             let first = inverse(of: range.lowerBound)
             let second = inverse(of: range.upperBound)
             return min(first, second)...max(first, second)
-        }
-
-        /// Every accumulator value that this instruction turns into a value in one of `ranges`.
-        ///
-        /// The result is sorted, with overlapping and adjacent ranges merged.
-        func reverse(with ranges: [ClosedRange<Int>]) -> [ClosedRange<Int>] {
-            guard let check, let d else {
-                return Self.merged(ranges.map(inverse(of:)))
-            }
-
-            // The condition's threshold is always a constant, so the accumulator value is unused.
-            let limit = d.value(for: 0)
-            var output = [ClosedRange<Int>]()
-
-            for range in ranges {
-                // Skipped: acc was already in the range, and the condition was false for it.
-                if let skipped = check.restrict(range, to: limit, valid: false) {
-                    output.append(skipped)
-                }
-
-                // Executed: acc was the inverse of the range, and the condition was true for it.
-                if let executed = check.restrict(inverse(of: range), to: limit, valid: true) {
-                    output.append(executed)
-                }
-            }
-
-            return Self.merged(output)
         }
 
         /// Sorts `ranges` and merges any that overlap or sit next to each other.
